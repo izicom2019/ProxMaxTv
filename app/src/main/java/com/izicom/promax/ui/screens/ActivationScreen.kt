@@ -1,6 +1,8 @@
 package com.izicom.promax.ui.screens
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,10 +33,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -55,6 +59,7 @@ fun ActivationScreen(state: AppState) {
   var busy by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val firstKey = remember { FocusRequester() }
+  val context = LocalContext.current
 
   fun submit() {
     if (code.length != CODE_LENGTH || busy) return
@@ -70,6 +75,20 @@ fun ActivationScreen(state: AppState) {
       }
       busy = false
     }
+  }
+
+  /** Colle le code depuis le presse-papiers : garde uniquement les chiffres. */
+  fun paste() {
+    val cm = context.getSystemService(ClipboardManager::class.java)
+    val text = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+    val digits = text.filter { it.isDigit() }.take(CODE_LENGTH)
+    if (digits.isEmpty()) {
+      error = "Le presse-papiers ne contient pas de code."
+      return
+    }
+    error = null
+    code = digits
+    if (code.length == CODE_LENGTH) submit()
   }
 
   fun type(c: Char) {
@@ -88,6 +107,7 @@ fun ActivationScreen(state: AppState) {
         when {
           digit != null -> { type('0' + digit); true }
           e.key == Key.Backspace || e.key == Key.Delete -> { code = code.dropLast(1); true }
+          e.key == Key.Paste || (e.isCtrlPressed && e.key == Key.V) -> { paste(); true }
           else -> false
         }
       }) {
@@ -110,7 +130,10 @@ fun ActivationScreen(state: AppState) {
             modifier = Modifier.widthIn(max = 480.dp),
         )
         // Les 13 cases s'adaptent à la largeur de l'écran
-        Row(Modifier.widthIn(max = 640.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.widthIn(max = 640.dp).fillMaxWidth().clickable(onClick = { paste() }),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
           repeat(CODE_LENGTH) { i ->
             val active = i == code.length
             Box(
@@ -130,7 +153,7 @@ fun ActivationScreen(state: AppState) {
         }
         Text("Identifiant de l'appareil : ${state.repo.deviceId}", style = MaterialTheme.typography.bodyMedium, color = Pm.Muted)
         Text(
-            "Besoin d'aide ? Contactez votre revendeur.  ·  Code ${ActivationApi.DEMO_CODE} : mode démo",
+            "Astuce : touchez les cases ou « Coller » pour coller un code copié.  ·  Code ${ActivationApi.DEMO_CODE} : mode démo",
             style = MaterialTheme.typography.labelMedium,
             color = Pm.Faint,
         )
@@ -168,19 +191,24 @@ fun ActivationScreen(state: AppState) {
             }
           }
         }
-        TvBox(
-            onClick = { submit() },
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            color = Pm.Red,
-            focusedColor = Pm.Red,
-            focusScale = 1.03f,
-        ) {
-          Text(
-              if (busy) "Activation…" else "Activer",
-              style = MaterialTheme.typography.titleMedium,
-              color = Color.White,
-              modifier = Modifier.align(Alignment.Center),
-          )
+        Row(Modifier.fillMaxWidth().height(54.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          TvBox(onClick = { paste() }, modifier = Modifier.weight(1f).fillMaxHeight(), color = Color(0xCC161618), focusScale = 1.03f) {
+            Text("Coller", style = MaterialTheme.typography.titleMedium, color = Pm.Text, modifier = Modifier.align(Alignment.Center))
+          }
+          TvBox(
+              onClick = { submit() },
+              modifier = Modifier.weight(2f).fillMaxHeight(),
+              color = Pm.Red,
+              focusedColor = Pm.Red,
+              focusScale = 1.03f,
+          ) {
+            Text(
+                if (busy) "Activation…" else "Activer",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.Center),
+            )
+          }
         }
       }
     }
