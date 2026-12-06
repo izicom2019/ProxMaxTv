@@ -112,7 +112,7 @@ class ProMaxSource : CatalogSource {
         val r = ProMaxApi.postJson("/api/v3.0/promax/vod")
         val data = ((r as? ProMaxApi.Result.Ok)?.value as? JsonObject)?.get("data") as? JsonArray ?: return@withLock emptyList()
         val list = data.mapNotNull { it as? JsonObject }.flatMap { lang ->
-          val serie = lang.str("type").equals("serie", ignoreCase = true)
+          val serie = lang["type"].toString().contains("serie", ignoreCase = true)
           val langName = lang.str("language_name")
           (lang["language_data"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { t ->
             val route = t.strOrNull("tab_route") ?: return@mapNotNull null
@@ -123,24 +123,64 @@ class ProMaxSource : CatalogSource {
         list
       }
 
-  /** Lit les [pagesPerTab] premières pages d'un onglet. */
-  private suspend fun pages(route: String): List<JsonObject> = coroutineScope {
-    (1..pagesPerTab).map { p ->
-      async {
-        val r = ProMaxApi.get("/api/v3.0/promax/vod/$route?page=$p")
-        ((r as? ProMaxApi.Result.Ok)?.value as? JsonObject)?.get("data").let { it as? JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
-      }
-    }.awaitAll().flatten()
+  private val pageCache = java.util.concurrent.ConcurrentHashMap<String, List<JsonObject>>()
+  var lastRaw: String = "" // dernière réponse brute (écran Diagnostic)
+    private set
+
+  private fun pageUrl(route: String, p: Int): String {
+    val r = route.trim('/')
+    return "/api/v3.0/promax/vod/$r" + (if ('?' in r) "&" else "?") + "page=$p"
   }
 
-  override suspend fun movieCategories() = tabs().filter { !it.serie }.map { Category(it.route, it.name) }
-  override suspend fun seriesCategories() = tabs().filter { it.serie }.map { Category(it.route, it.name) }
+  /** Une page d'un onglet ; accepte {"data":[…]} ou {"data":{"data":[…]}} ou une liste directe. */
+  private suspend fun page(route: String, p: Int): List<JsonObject> {
+    pageCache["$route#$p"]?.let { return it }
+    val r = ProMaxApi.get(pageUrl(route, p))
+    val v = (r as? ProMaxApi.Result.Ok)?.value
+    if (p == 1) lastRaw = (v?.toString() ?: (r as? ProMaxApi.Result.Error)?.message.orEmpty()).take(600)
+    val arr = when (v) {
+      is JsonArray -> v
+      is JsonObject -> (v["data"] as? JsonArray) ?: ((v["data"] as? JsonObject)?.get("data") as? JsonArray)
+      else -> null
+    }
+    return arr.orEmpty().mapNotNull { it as? JsonObject }.also { if (it.isNotEmpty()) pageCache["$route#$p"] = it }
+  }
+
+  /** Lit les [pagesPerTab] premières pages d'un onglet. */
+  private suspend fun pages(route: String): List<JsonObject> = coroutineScope {
+    (1..pagesPerTab).map { p -> async { page(route, p) } }.awaitAll().flatten()
+  }
+
+  /** Série ou film ? D'après le contenu de la 1re page (champ id_serie), sinon d'après le type annoncé. */
+  private suspend fun isSerieTab(t: Tab): Boolean {
+    val first = page(t.route, 1).firstOrNull() ?: return t.serie
+    return first.containsKey("id_serie") || (first.containsKey("lastSeason") && !first.containsKey("id_movie"))
+  }
+
+  private suspend fun tabsOf(serie: Boolean): List<Tab> = coroutineScope {
+    tabs().map { t -> async { t to isSerieTab(t) } }.awaitAll().filter { it.second == serie }.map { it.first }
+  }
+
+  override suspend fun movieCategories() = tabsOf(false).map { Category(it.route, it.name) }
+  override suspend fun seriesCategories() = tabsOf(true).map { Category(it.route, it.name) }
+
+  /** Résumé lisible pour l'écran Diagnostic des Paramètres. */
+  suspend fun diagnostic(): String {
+    val t = tabs()
+    val live = live()
+    val sb = StringBuilder()
+    sb.appendLine("TV : ${live.first.size} catégories, ${live.second.size} chaînes")
+    sb.appendLine("VOD : ${t.size} onglets")
+    t.take(8).forEach { sb.appendLine(" - ${it.name}  [${it.route}]  type=${if (it.serie) "Serie" else "Movie"}  série?=${isSerieTab(it)}  éléments p1=${page(it.route, 1).size}") }
+    sb.appendLine("Réponse brute p1 : $lastRaw")
+    return sb.toString()
+  }
 
   override suspend fun movies(categoryId: String?): List<Movie> = coroutineScope {
-    val routes = if (categoryId != null) listOf(categoryId) else tabs().filter { !it.serie }.map { it.route }
+    val routes = if (categoryId != null) listOf(categoryId) else tabsOf(false).map { it.route }
     routes.map { route ->
       async {
-        pages(route).map { o ->
+        pages(route).filterNot { it.containsKey("id_serie") }.map { o ->
           Movie(
               id = o.strOrNull("id") ?: o.str("id_movie"),
               title = o.str("name"),
@@ -156,12 +196,12 @@ class ProMaxSource : CatalogSource {
   }
 
   override suspend fun series(categoryId: String?): List<Series> = coroutineScope {
-    val routes = if (categoryId != null) listOf(categoryId) else tabs().filter { it.serie }.map { it.route }
+    val routes = if (categoryId != null) listOf(categoryId) else tabsOf(true).map { it.route }
     routes.map { route ->
       async {
         pages(route).map { o ->
           Series(
-              id = o.str("id_serie"),
+              id = o.strOrNull("id_serie") ?: o.strOrNull("id") ?: o.str("name"),
               title = o.str("name"),
               poster = o.strOrNull("image"),
               categoryId = route,

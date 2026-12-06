@@ -2,6 +2,7 @@ package com.izicom.promax.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,7 +132,10 @@ fun SettingsSection(state: AppState) {
   var updateMsg by remember { mutableStateOf<String?>(null) }
   val session = state.repo.session
 
-  Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 32.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+  Column(
+      Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 48.dp, top = 32.dp, bottom = 40.dp, end = 40.dp),
+      verticalArrangement = Arrangement.spacedBy(26.dp),
+  ) {
     Text("Paramètres", style = MaterialTheme.typography.headlineMedium)
 
     Block("Compte") {
@@ -158,6 +162,17 @@ fun SettingsSection(state: AppState) {
           }
         })
         updateMsg?.let { Text(it, color = Pm.Muted) }
+      }
+    }
+
+    (state.repo.source as? com.izicom.promax.data.remote.ProMaxSource)?.let { src ->
+      var diag by remember { mutableStateOf<String?>(null) }
+      Block("Diagnostic serveur") {
+        PmButton("Lancer le diagnostic", onClick = {
+          diag = "Analyse…"
+          scope.launch { diag = runCatching { src.diagnostic() }.getOrElse { "Erreur : ${it.message}" } }
+        })
+        diag?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Pm.Soft) }
       }
     }
 

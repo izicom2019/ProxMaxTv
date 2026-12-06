@@ -1,6 +1,8 @@
 package com.izicom.promax.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,17 +86,18 @@ fun HomeScreen(state: AppState) {
 /** Barre de navigation à gauche ; le nom de la rubrique s'affiche au focus. */
 @Composable
 private fun NavRail(current: Section, onSelect: (Section) -> Unit) {
+  // Compacte et défilante : les 7 rubriques tiennent sur TV comme sur petit écran
   Column(
-      Modifier.width(96.dp).fillMaxHeight().background(Pm.Rail).padding(vertical = 26.dp),
+      Modifier.width(88.dp).fillMaxHeight().background(Pm.Rail).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Logo(42.dp, Modifier.padding(bottom = 18.dp))
+    Logo(34.dp, Modifier.padding(bottom = 8.dp))
     Section.entries.forEach { s ->
       val selected = s == current
       TvBox(
           onClick = { onSelect(s) },
-          modifier = Modifier.size(64.dp),
+          modifier = Modifier.size(width = 72.dp, height = 54.dp),
           color = if (selected) Pm.Raised else Color.Transparent,
           focusScale = 1.08f,
       ) { focused ->
