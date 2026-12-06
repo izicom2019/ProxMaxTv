@@ -1,0 +1,227 @@
+package com.izicom.promax.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.izicom.promax.BuildConfig
+import com.izicom.promax.data.model.Engine
+import com.izicom.promax.ui.AppState
+import com.izicom.promax.ui.Route
+import com.izicom.promax.ui.components.Chip
+import com.izicom.promax.ui.components.PmButton
+import com.izicom.promax.ui.components.PosterCard
+import com.izicom.promax.ui.components.SectionTitle
+import com.izicom.promax.update.Updater
+import com.izicom.promax.ui.theme.Pm
+import java.text.Normalizer
+import kotlinx.coroutines.launch
+
+/** Recherche dans les films, séries et chaînes (sans accents, sans casse). */
+@Composable
+fun SearchSection(state: AppState) {
+  var query by rememberSaveable { mutableStateOf("") }
+  var fieldFocused by remember { mutableStateOf(false) }
+  val focus = remember { FocusRequester() }
+  val kids = state.profile?.kids == true
+  val cat = state.repo.catalog
+  val adult = remember(cat) {
+    (cat.liveCategories + cat.movieCategories + cat.seriesCategories).filter { state.repo.isAdult(it.name) }.map { it.id }.toSet()
+  }
+  val q = norm(query)
+  val ok = q.length >= 2
+  val movies = if (ok) cat.movies.filter { norm(it.title).contains(q) && !(kids && it.categoryId in adult) }.take(40) else emptyList()
+  val series = if (ok) cat.series.filter { norm(it.title).contains(q) && !(kids && it.categoryId in adult) }.take(40) else emptyList()
+  val channels = if (ok) cat.channels.filter { norm(it.name).contains(q) && !(kids && it.categoryId in adult) }.take(30) else emptyList()
+
+  LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+
+  LazyColumn(contentPadding = PaddingValues(start = 40.dp, top = 28.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    item {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Recherche", style = MaterialTheme.typography.headlineMedium)
+        BasicTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            textStyle = TextStyle(color = Pm.Text, fontSize = 22.sp),
+            cursorBrush = SolidColor(Pm.Red),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            modifier =
+                Modifier.width(640.dp)
+                    .height(60.dp)
+                    .focusRequester(focus)
+                    .onFocusChanged { fieldFocused = it.isFocused }
+                    .background(Pm.Raised, RoundedCornerShape(14.dp))
+                    .border(2.dp, if (fieldFocused) Pm.Text else Color.Transparent, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+            decorationBox = { inner ->
+              if (query.isEmpty()) Text("Titre d'un film, d'une série ou d'une chaîne…", color = Pm.Faint)
+              inner()
+            },
+        )
+      }
+    }
+    if (ok && movies.isEmpty() && series.isEmpty() && channels.isEmpty()) item { Text("Aucun résultat pour « $query ».", color = Pm.Muted) }
+    if (channels.isNotEmpty()) item {
+      Column {
+        SectionTitle("Chaînes")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(channels, key = { it.id }) { c -> ChannelChip(c) { playChannel(state, c) } } }
+      }
+    }
+    if (series.isNotEmpty()) item {
+      Column {
+        SectionTitle("Séries")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(series, key = { it.id }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }) } }
+      }
+    }
+    if (movies.isNotEmpty()) item {
+      Column {
+        SectionTitle("Films")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(movies, key = { it.id }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }) } }
+      }
+    }
+  }
+}
+
+private fun norm(s: String): String =
+    Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+@Composable
+fun SettingsSection(state: AppState) {
+  val scope = rememberCoroutineScope()
+  val engine by state.repo.store.engine.collectAsState(initial = Engine.AUTO)
+  var updateMsg by remember { mutableStateOf<String?>(null) }
+  val session = state.repo.session
+
+  Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 32.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+    Text("Paramètres", style = MaterialTheme.typography.headlineMedium)
+
+    Block("Compte") {
+      Text(if (session?.demo == true) "Mode démo" else "Code : ${session?.code ?: "-"}", color = Pm.Soft)
+      session?.expiresAt?.let { Text("Expire le : $it", color = Pm.Soft) }
+      Text("Identifiant de l'appareil : ${state.repo.deviceId}", color = Pm.Muted)
+    }
+
+    Block("Lecteur vidéo") {
+      Text("Auto = ExoPlayer, avec bascule automatique sur VLC si la box refuse la vidéo.", color = Pm.Muted)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Engine.entries.forEach { e -> Chip(e.label, e == engine, { scope.launch { state.repo.store.setEngine(e) } }) }
+      }
+    }
+
+    Block("Mises à jour") {
+      Text("Version installée : ${BuildConfig.VERSION_NAME}", color = Pm.Soft)
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        PmButton("Rechercher une mise à jour", onClick = {
+          updateMsg = "Recherche…"
+          scope.launch {
+            val r = state.app.updater.check()
+            if (r == null) updateMsg = "Vous avez la dernière version." else { updateMsg = null; state.pendingUpdate = r }
+          }
+        })
+        updateMsg?.let { Text(it, color = Pm.Muted) }
+      }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      PmButton("Changer de profil", onClick = { state.reset(Route.Profiles) })
+      PmButton("Se déconnecter", onClick = {
+        scope.launch {
+          state.repo.logout()
+          state.reset(Route.Activation)
+        }
+      })
+    }
+  }
+}
+
+@Composable
+private fun Block(title: String, content: @Composable () -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(title, style = MaterialTheme.typography.titleLarge)
+    content()
+  }
+}
+
+/** Fenêtre "Nouvelle version disponible" avec téléchargement et installation. */
+@Composable
+fun UpdateDialog(state: AppState, rel: Updater.Release) {
+  val scope = rememberCoroutineScope()
+  var progress by remember { mutableFloatStateOf(-1f) }
+  var error by remember { mutableStateOf<String?>(null) }
+  val first = remember { FocusRequester() }
+  LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+
+  Box(Modifier.fillMaxSize().background(Color(0xE60A0A0A)), contentAlignment = Alignment.Center) {
+    Column(
+        Modifier.width(620.dp).background(Pm.Surface, RoundedCornerShape(20.dp)).padding(36.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      Text("Nouvelle version ${rel.version}", style = MaterialTheme.typography.headlineMedium)
+      Text(rel.notes.ifBlank { "Améliorations et corrections." }, color = Pm.Soft, maxLines = 8)
+      if (progress >= 0f) {
+        Box(Modifier.fillMaxWidth().height(6.dp).background(Pm.Focus, RoundedCornerShape(3.dp))) {
+          Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp).background(Pm.Red, RoundedCornerShape(3.dp)))
+        }
+        Text("Téléchargement… ${(progress * 100).toInt()} %", color = Pm.Muted)
+      }
+      error?.let { Text(it, color = Pm.RedText) }
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PmButton(
+            "Mettre à jour",
+            primary = true,
+            modifier = Modifier.focusRequester(first),
+            onClick = {
+              if (progress >= 0f) return@PmButton
+              progress = 0f
+              error = null
+              scope.launch {
+                runCatching { state.app.updater.download(rel) { progress = it } }
+                    .onSuccess { state.app.updater.install(it); progress = -1f }
+                    .onFailure { error = it.message ?: "Échec du téléchargement"; progress = -1f }
+              }
+            },
+        )
+        PmButton("Plus tard", onClick = { state.pendingUpdate = null })
+      }
+    }
+  }
+}

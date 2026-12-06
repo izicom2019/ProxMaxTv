@@ -1,0 +1,30 @@
+package com.izicom.promax.data.remote
+
+import com.izicom.promax.data.model.Category
+import com.izicom.promax.data.model.Channel
+import com.izicom.promax.data.model.EpgEntry
+import com.izicom.promax.data.model.Movie
+import com.izicom.promax.data.model.Series
+import com.izicom.promax.data.model.SeriesDetails
+
+/**
+ * Tout ce que l'interface demande au serveur. Deux implémentations :
+ * - [XtreamSource] : compte réel obtenu après activation par code ;
+ * - [DemoSource]   : contenu libre de droits pour tester sans abonnement.
+ */
+interface CatalogSource {
+  suspend fun liveCategories(): List<Category>
+  suspend fun channels(categoryId: String? = null): List<Channel>
+  suspend fun movieCategories(): List<Category>
+  suspend fun movies(categoryId: String? = null): List<Movie>
+  suspend fun seriesCategories(): List<Category>
+  suspend fun series(categoryId: String? = null): List<Series>
+  suspend fun seriesDetails(series: Series): SeriesDetails
+  suspend fun shortEpg(channel: Channel, limit: Int = 8): List<EpgEntry>
+
+  fun liveUrl(channel: Channel): String
+  fun movieUrl(movie: Movie): String
+  fun episodeUrl(episodeId: String, extension: String): String
+  /** Rattrapage (catch-up) : null si la chaîne ne le propose pas. */
+  fun catchupUrl(channel: Channel, entry: EpgEntry): String?
+}

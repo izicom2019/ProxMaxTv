@@ -1,0 +1,74 @@
+package com.izicom.promax.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.izicom.promax.data.model.Movie
+import com.izicom.promax.data.model.Playable
+import com.izicom.promax.ui.AppState
+import com.izicom.promax.ui.Route
+import com.izicom.promax.ui.components.Placeholder
+import com.izicom.promax.ui.components.PmButton
+import com.izicom.promax.ui.theme.Pm
+import kotlinx.coroutines.launch
+
+@Composable
+fun MovieScreen(state: AppState, movie: Movie) {
+  val profileId = state.profile?.id ?: "p1"
+  val progress by state.repo.store.progress(profileId).collectAsState(initial = emptyMap())
+  val favorites by state.repo.store.favorites(profileId).collectAsState(initial = emptySet())
+  val scope = rememberCoroutineScope()
+  val playFocus = remember { FocusRequester() }
+  val key = "movie:${movie.id}"
+  val resume = progress[key]
+
+  fun play(fromStart: Boolean) {
+    val src = state.repo.source ?: return
+    val item = Playable(key, movie.title, listOfNotNull("Film", movie.year).joinToString(" · "), src.movieUrl(movie))
+    state.go(Route.Player(item, if (fromStart) 0 else resume?.positionMs ?: 0, key, movie.poster))
+  }
+
+  LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+
+  Row(Modifier.fillMaxSize().background(Pm.Bg).padding(56.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+    Box(Modifier.size(280.dp, 414.dp).clip(RoundedCornerShape(18.dp))) {
+      Placeholder(movie.title, Modifier.fillMaxSize())
+      AsyncImage(movie.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+    Column(Modifier.width(620.dp).align(Alignment.CenterVertically), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+      Text(movie.title, style = MaterialTheme.typography.displaySmall, maxLines = 2)
+      Text(listOfNotNull(movie.year, movie.rating?.let { "★ $it" }).joinToString(" · "), color = Pm.Muted)
+      movie.plot?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Pm.Soft, maxLines = 6) }
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PmButton(if (resume != null) "Reprendre" else "Lecture", onClick = { play(false) }, primary = true, modifier = Modifier.focusRequester(playFocus))
+        if (resume != null) PmButton("Depuis le début", onClick = { play(true) })
+        PmButton(if (key in favorites) "✓ Ma liste" else "+ Ma liste", onClick = {
+          scope.launch { state.repo.store.toggleFavorite(profileId, key) }
+        })
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bannière Android TV 320x180 : logo + nom -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#0A0A0A"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:pathData="M70,90m-34,0a34,34 0,1 1,68 0a34,34 0,1 1,-68 0"
+        android:strokeWidth="7"
+        android:strokeColor="#D91F2B" />
+    <path
+        android:fillColor="#F2F4F8"
+        android:pathData="M62,74L86,90L62,106Z" />
+    <!-- Barres stylisées "PROMAX" sous forme de blocs (texte non disponible en vecteur) -->
+    <path
+        android:fillColor="#F2F4F8"
+        android:pathData="M124,76h150v12h-150z" />
+    <path
+        android:fillColor="#D91F2B"
+        android:pathData="M124,96h90v8h-90z" />
+</vector>

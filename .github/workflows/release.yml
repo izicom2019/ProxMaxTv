@@ -1,0 +1,61 @@
+# Fabrique l'APK signé et le publie dans GitHub Releases.
+# Déclenchement : pousser un tag "v2.0.1" (ou lancer à la main depuis l'onglet Actions).
+# L'app installée détecte alors la nouvelle version et propose la mise à jour.
+name: Release APK
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version (ex. 2.0.1)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version
+        id: v
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then V="${{ github.event.inputs.version }}"; else V="${GITHUB_REF_NAME#v}"; fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Clé de signature (depuis les secrets du dépôt)
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > promax-release.jks
+
+      - name: Compilation
+        env:
+          KEYSTORE_FILE: promax-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -PversionCode=${{ github.run_number }} -PversionName=${{ steps.v.outputs.name }}
+          cp app/build/outputs/apk/release/app-release.apk ProMaxTV-${{ steps.v.outputs.name }}.apk
+
+      - name: Publication
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.name }}
+          name: ProMax TV ${{ steps.v.outputs.name }}
+          files: ProMaxTV-${{ steps.v.outputs.name }}.apk
+          generate_release_notes: true
+
+      - name: Nettoyage
+        if: always()
+        run: rm -f promax-release.jks

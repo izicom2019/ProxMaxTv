@@ -1,0 +1,64 @@
+package com.izicom.promax.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.izicom.promax.ProMaxApp
+import com.izicom.promax.data.model.Movie
+import com.izicom.promax.data.model.Playable
+import com.izicom.promax.data.model.Profile
+import com.izicom.promax.data.model.Series
+import com.izicom.promax.update.Updater
+
+/** Les écrans de l'app. */
+sealed interface Route {
+  data object Splash : Route
+  data object Activation : Route
+  data object Profiles : Route
+  data object Home : Route
+  data class SeriesDetail(val series: Series) : Route
+  data class MovieDetail(val movie: Movie) : Route
+  /**
+   * [aspectKey] : clé pour mémoriser le format d'image (chaîne, film ou série).
+   * [queue] : épisodes suivants, enchaînés automatiquement.
+   */
+  data class Player(
+      val item: Playable,
+      val startMs: Long,
+      val aspectKey: String,
+      val poster: String? = null,
+      val queue: List<Playable> = emptyList(),
+  ) : Route
+}
+
+/** État global de navigation, simple pile d'écrans. */
+class AppState(val app: ProMaxApp) {
+  val repo get() = app.repository
+  val stack = mutableStateListOf<Route>(Route.Splash)
+  var profile by mutableStateOf<Profile?>(null)
+  var pendingUpdate by mutableStateOf<Updater.Release?>(null)
+
+  val current: Route get() = stack.last()
+
+  fun go(r: Route) {
+    stack.add(r)
+  }
+
+  /** Remplace toute la pile (ex. après l'activation). */
+  fun reset(r: Route) {
+    stack.clear()
+    stack.add(r)
+  }
+
+  /** Remplace l'écran du dessus (ex. épisode suivant dans le lecteur). */
+  fun replace(r: Route) {
+    stack[stack.lastIndex] = r
+  }
+
+  fun back(): Boolean {
+    if (stack.size <= 1) return false
+    stack.removeAt(stack.lastIndex)
+    return true
+  }
+}

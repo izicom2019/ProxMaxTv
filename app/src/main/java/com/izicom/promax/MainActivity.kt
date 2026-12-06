@@ -1,0 +1,54 @@
+package com.izicom.promax
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import com.izicom.promax.ui.AppState
+import com.izicom.promax.ui.Route
+import com.izicom.promax.ui.screens.ActivationScreen
+import com.izicom.promax.ui.screens.HomeScreen
+import com.izicom.promax.ui.screens.MovieScreen
+import com.izicom.promax.ui.screens.PlayerScreen
+import com.izicom.promax.ui.screens.ProfilesScreen
+import com.izicom.promax.ui.screens.SeriesScreen
+import com.izicom.promax.ui.screens.SplashScreen
+import com.izicom.promax.ui.screens.UpdateDialog
+import com.izicom.promax.ui.theme.Pm
+import com.izicom.promax.ui.theme.ProMaxTheme
+
+class MainActivity : ComponentActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    val app = application as ProMaxApp
+    setContent {
+      ProMaxTheme {
+        val state = remember { AppState(app) }
+        // Vérifie les mises à jour GitHub une fois au lancement, sans bloquer l'app
+        LaunchedEffect(Unit) { state.pendingUpdate = app.updater.check() }
+        BackHandler(enabled = state.stack.size > 1) { state.back() }
+        Box(Modifier.fillMaxSize().background(Pm.Bg)) {
+          when (val r = state.current) {
+            Route.Splash -> SplashScreen(state)
+            Route.Activation -> ActivationScreen(state)
+            Route.Profiles -> ProfilesScreen(state)
+            Route.Home -> HomeScreen(state)
+            is Route.SeriesDetail -> SeriesScreen(state, r.series)
+            is Route.MovieDetail -> MovieScreen(state, r.movie)
+            is Route.Player -> PlayerScreen(state, r)
+          }
+          // Fenêtre de mise à jour par-dessus n'importe quel écran (sauf le lecteur)
+          state.pendingUpdate?.let { rel ->
+            if (state.current !is Route.Player) UpdateDialog(state, rel)
+          }
+        }
+      }
+    }
+  }
+}
