@@ -16,7 +16,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
  *
  * ⚠️ CONTRAT À CONFIRMER AVEC LA DOC DE L'ÉDITEUR. Format supposé ici :
  *   POST [BuildConfig.ACTIVATION_URL]
- *   corps  : {"code":"12345678","mac":"00:1A:79:..","app":"promax-tv","version":"2.0.0"}
+ *   corps  : {"code":"1234567890123","mac":"00:1A:79:..","app":"promax-tv","version":"2.0.0"}
  *   réponse: {"status":"ok","server":"http://host:port","username":"..","password":"..","expires":"2027-01-01"}
  *            ou {"status":"error","message":"Code invalide"}
  *
@@ -26,7 +26,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 object ActivationApi {
 
   /** Code spécial pour tester l'app sans abonnement (contenu libre de droits). */
-  const val DEMO_CODE = "00000000"
+  const val DEMO_CODE = "0000000000000"
 
   sealed interface Result {
     data class Ok(val session: Session) : Result

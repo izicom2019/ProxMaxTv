@@ -1,6 +1,8 @@
 package com.izicom.promax.ui.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.tv.material3.LocalContentColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,8 @@ fun ProMaxTheme(content: @Composable () -> Unit) {
               labelLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
               labelMedium = TextStyle(fontSize = 13.sp),
           ),
-      content = content,
-  )
+  ) {
+    // Texte clair par défaut partout (sinon les Text hors Surface sont noirs sur fond noir)
+    CompositionLocalProvider(LocalContentColor provides Pm.Text, content = content)
+  }
 }

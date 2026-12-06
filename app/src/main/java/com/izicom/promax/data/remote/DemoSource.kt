@@ -9,7 +9,7 @@ import com.izicom.promax.data.model.Series
 import com.izicom.promax.data.model.SeriesDetails
 
 /**
- * Mode démo (code 00000000) : films libres de droits de la Blender Foundation
+ * Mode démo (code 0000000000000) : films libres de droits de la Blender Foundation
  * et flux de test publics. Sert à tester l'interface et le lecteur sur une box.
  */
 class DemoSource : CatalogSource {

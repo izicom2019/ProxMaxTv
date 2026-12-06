@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,7 +46,7 @@ import com.izicom.promax.ui.components.TvBox
 import com.izicom.promax.ui.theme.Pm
 import kotlinx.coroutines.launch
 
-private const val CODE_LENGTH = 8
+private const val CODE_LENGTH = 13
 
 @Composable
 fun ActivationScreen(state: AppState) {
@@ -92,40 +95,40 @@ fun ActivationScreen(state: AppState) {
     Row(Modifier.fillMaxSize()) {
       // --- Colonne gauche : explications + code ---
       Column(
-          Modifier.weight(1f).fillMaxHeight().padding(horizontal = 72.dp, vertical = 60.dp),
-          verticalArrangement = Arrangement.SpaceBetween,
+          Modifier.weight(1.3f).fillMaxHeight().padding(horizontal = 48.dp, vertical = 28.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
       ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           Logo(40.dp)
           Text("ProMax TV", style = MaterialTheme.typography.titleLarge)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-          Text("Activez votre box", style = MaterialTheme.typography.displaySmall)
-          Text(
-              "Saisissez le code d'activation à 8 chiffres fourni par votre revendeur.",
-              style = MaterialTheme.typography.bodyLarge,
-              color = Pm.Soft,
-              modifier = Modifier.width(460.dp),
-          )
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(CODE_LENGTH) { i ->
-              val active = i == code.length
-              Box(
-                  Modifier.size(52.dp, 66.dp)
-                      .background(Pm.Surface, RoundedCornerShape(12.dp))
-                      .border(2.dp, if (active) Pm.Red else Pm.Focus, RoundedCornerShape(12.dp)),
-                  contentAlignment = Alignment.Center,
-              ) {
-                Text(code.getOrNull(i)?.toString() ?: "", style = MaterialTheme.typography.headlineMedium)
-              }
+        Text("Activez votre box", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Saisissez le code d'activation à $CODE_LENGTH chiffres fourni par votre revendeur.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = Pm.Soft,
+            modifier = Modifier.widthIn(max = 480.dp),
+        )
+        // Les 13 cases s'adaptent à la largeur de l'écran
+        Row(Modifier.widthIn(max = 640.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          repeat(CODE_LENGTH) { i ->
+            val active = i == code.length
+            Box(
+                Modifier.weight(1f)
+                    .aspectRatio(0.78f)
+                    .background(Pm.Surface, RoundedCornerShape(10.dp))
+                    .border(2.dp, if (active) Pm.Red else Pm.Focus, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+              Text(code.getOrNull(i)?.toString() ?: "", style = MaterialTheme.typography.titleLarge, color = Pm.Text)
             }
           }
-          when {
-            busy -> Text("Vérification du code…", color = Pm.Soft)
-            error != null -> Text(error!!, color = Pm.RedText)
-          }
-          Text("Identifiant de l'appareil : ${state.repo.deviceId}", style = MaterialTheme.typography.bodyMedium, color = Pm.Muted)
         }
+        when {
+          busy -> Text("Vérification du code…", color = Pm.Soft)
+          error != null -> Text(error!!, color = Pm.RedText)
+        }
+        Text("Identifiant de l'appareil : ${state.repo.deviceId}", style = MaterialTheme.typography.bodyMedium, color = Pm.Muted)
         Text(
             "Besoin d'aide ? Contactez votre revendeur.  ·  Code ${ActivationApi.DEMO_CODE} : mode démo",
             style = MaterialTheme.typography.labelMedium,
@@ -133,14 +136,17 @@ fun ActivationScreen(state: AppState) {
         )
       }
 
-      // --- Colonne droite : pavé numérique pour la télécommande ---
+      // --- Colonne droite : pavé numérique (hauteur adaptée à l'écran) ---
       Column(
-          Modifier.width(440.dp).fillMaxHeight().padding(end = 48.dp),
-          verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+          Modifier.weight(1f).fillMaxHeight().padding(top = 24.dp, bottom = 24.dp, end = 40.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
       ) {
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK")
         keys.chunked(3).forEachIndexed { row, line ->
-          Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(
+              Modifier.weight(1f, fill = false).heightIn(min = 40.dp, max = 74.dp).fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
             line.forEachIndexed { col, k ->
               TvBox(
                   onClick = {
@@ -151,20 +157,20 @@ fun ActivationScreen(state: AppState) {
                     }
                   },
                   modifier =
-                      Modifier.weight(1f).height(70.dp).let {
+                      Modifier.weight(1f).fillMaxHeight().let {
                         if (row == 0 && col == 0) it.focusRequester(firstKey) else it
                       },
                   color = Color(0xCC161618),
                   focusScale = 1.03f,
               ) {
-                Text(k, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.align(Alignment.Center))
+                Text(k, style = MaterialTheme.typography.headlineMedium, color = Pm.Text, modifier = Modifier.align(Alignment.Center))
               }
             }
           }
         }
         TvBox(
             onClick = { submit() },
-            modifier = Modifier.fillMaxWidth().height(62.dp).padding(top = 4.dp),
+            modifier = Modifier.fillMaxWidth().height(54.dp),
             color = Pm.Red,
             focusedColor = Pm.Red,
             focusScale = 1.03f,

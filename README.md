@@ -55,7 +55,7 @@ Tout le code concerné est dans **un seul fichier** : `data/remote/ActivationApi
 Format supposé en attendant la documentation de l'éditeur :
 ```
 POST https://SERVEUR/api/activate
-{"code":"12345678","mac":"00:1A:79:..","app":"promax-tv","version":"2.0.0"}
+{"code":"1234567890123","mac":"00:1A:79:..","app":"promax-tv","version":"2.0.0"}
 
 Réponse : {"status":"ok","server":"http://hote:port","username":"…","password":"…","expires":"2027-01-01"}
 ```
@@ -63,7 +63,7 @@ L'adresse se règle dans `app/build.gradle.kts` (`ACTIVATION_URL`).
 Une fois les identifiants reçus, le catalogue est lu avec l'API **Xtream Codes** (`XtreamSource.kt`).
 Si l'éditeur utilise un autre format, seuls ces deux fichiers sont à adapter.
 
-**Mode démo** : code `00000000` → films libres de droits et flux de test, pour essayer l'app sans abonnement.
+**Mode démo** : code `0000000000000` (13 zéros) → films libres de droits et flux de test, pour essayer l'app sans abonnement.
 
 ---
 
