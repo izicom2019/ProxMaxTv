@@ -3,6 +3,8 @@ package com.izicom.promax.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -217,6 +219,16 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   // --- Télécommande quand les contrôles sont masqués ---
   Box(
       Modifier.fillMaxSize()
+          // Écran tactile : un appui affiche/masque les contrôles, double appui à gauche/droite = -10 s / +10 s
+          .pointerInput(item.key) {
+            detectTapGestures(
+                onTap = { if (overlay && !panel) overlay = false else wake() },
+                onDoubleTap = { pos ->
+                  if (!item.isLive) engine?.let { e -> e.seekTo(e.positionMs + if (pos.x < size.width / 2) -SEEK_MS else SEEK_MS) }
+                  wake()
+                },
+            )
+          }
           .focusRequester(rootFocus)
           .focusable()
           .onPreviewKeyEvent { ev ->
