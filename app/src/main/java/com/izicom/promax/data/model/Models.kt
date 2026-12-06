@@ -11,6 +11,11 @@ data class Session(
     val password: String,
     val expiresAt: String? = null,
     val demo: Boolean = false,
+    // Back-office ProMax
+    val macAuth: String = "",
+    val macEth: String = "",
+    val espToken: String = "",
+    val accessToken: String? = null,
 )
 
 @Serializable data class Category(val id: String, val name: String)
@@ -23,6 +28,9 @@ data class Channel(
     val logo: String?,
     val categoryId: String,
     val catchupDays: Int = 0,
+    val url: String? = null, // flux direct fourni par le serveur
+    val tsUser: String? = null, // identifiants du rattrapage (timeshift)
+    val tsPass: String? = null,
 )
 
 @Serializable
@@ -36,6 +44,9 @@ data class Movie(
     val plot: String? = null,
     val extension: String = "mp4",
     val trailer: String? = null,
+    val variant: String? = null, // onglet du back-office (sert à demander la fiche)
+    val url: String? = null,
+    val backdrop: String? = null,
 )
 
 @Serializable
@@ -48,6 +59,7 @@ data class Series(
     val rating: String? = null,
     val plot: String? = null,
     val genre: String? = null,
+    val variant: String? = null,
 )
 
 @Serializable
@@ -59,6 +71,8 @@ data class Episode(
     val durationMin: Int? = null,
     val still: String? = null,
     val extension: String = "mkv",
+    val url: String? = null,
+    val plot: String? = null,
 )
 
 data class SeriesDetails(val series: Series, val seasons: Map<Int, List<Episode>>)

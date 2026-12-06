@@ -70,7 +70,7 @@ class DemoSource : CatalogSource {
   }
 
   override fun liveUrl(channel: Channel) = liveUrls.getValue(channel.id)
-  override fun movieUrl(movie: Movie) = urls.getValue(movie.id)
-  override fun episodeUrl(episodeId: String, extension: String) = urls.getValue(episodeId.substringBefore('#'))
+  override suspend fun movieDetails(movie: Movie) = movie.copy(url = urls.getValue(movie.id))
+  override fun episodeUrl(episode: Episode) = urls.getValue(episode.id.substringBefore('#'))
   override fun catchupUrl(channel: Channel, entry: EpgEntry): String? = null
 }

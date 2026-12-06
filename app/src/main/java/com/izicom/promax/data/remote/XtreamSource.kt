@@ -139,9 +139,10 @@ class XtreamSource(private val s: Session) : CatalogSource {
   }
 
   override fun liveUrl(channel: Channel) = "$base/live/${s.username}/${s.password}/${channel.id}.ts"
-  override fun movieUrl(movie: Movie) = "$base/movie/${s.username}/${s.password}/${movie.id}.${movie.extension}"
-  override fun episodeUrl(episodeId: String, extension: String) =
-      "$base/series/${s.username}/${s.password}/$episodeId.$extension"
+  override suspend fun movieDetails(movie: Movie) =
+      movie.copy(url = "$base/movie/${s.username}/${s.password}/${movie.id}.${movie.extension}")
+  override fun episodeUrl(episode: Episode) =
+      "$base/series/${s.username}/${s.password}/${episode.id}.${episode.extension}"
 
   override fun catchupUrl(channel: Channel, entry: EpgEntry): String? {
     if (channel.catchupDays <= 0) return null

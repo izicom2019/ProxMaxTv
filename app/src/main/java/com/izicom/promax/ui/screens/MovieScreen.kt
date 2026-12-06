@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -44,11 +46,23 @@ fun MovieScreen(state: AppState, movie: Movie) {
   val playFocus = remember { FocusRequester() }
   val key = "movie:${movie.id}"
   val resume = progress[key]
+  // Fiche complète (résumé + lien de lecture) demandée au serveur à l'ouverture
+  var full by remember(movie.id) { mutableStateOf(movie) }
+  var error by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(movie.id) { state.repo.source?.let { full = runCatching { it.movieDetails(movie) }.getOrDefault(movie) } }
 
   fun play(fromStart: Boolean) {
     val src = state.repo.source ?: return
-    val item = Playable(key, movie.title, listOfNotNull("Film", movie.year).joinToString(" · "), src.movieUrl(movie))
-    state.go(Route.Player(item, if (fromStart) 0 else resume?.positionMs ?: 0, key, movie.poster))
+    scope.launch {
+      val m = if (full.url.isNullOrBlank()) runCatching { src.movieDetails(movie) }.getOrDefault(movie).also { full = it } else full
+      val url = m.url
+      if (url.isNullOrBlank()) {
+        error = "Lien de lecture indisponible pour ce film."
+        return@launch
+      }
+      val item = Playable(key, movie.title, listOfNotNull("Film", m.year).joinToString(" · "), url)
+      state.go(Route.Player(item, if (fromStart) 0 else resume?.positionMs ?: 0, key, movie.poster))
+    }
   }
 
   LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
@@ -59,9 +73,10 @@ fun MovieScreen(state: AppState, movie: Movie) {
       AsyncImage(movie.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
     Column(Modifier.width(620.dp).align(Alignment.CenterVertically), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      Text(movie.title, style = MaterialTheme.typography.displaySmall, maxLines = 2)
-      Text(listOfNotNull(movie.year, movie.rating?.let { "★ $it" }).joinToString(" · "), color = Pm.Muted)
-      movie.plot?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Pm.Soft, maxLines = 6) }
+      Text(full.title, style = MaterialTheme.typography.displaySmall, maxLines = 2)
+      Text(listOfNotNull(full.year, full.rating?.let { "★ $it" }).joinToString(" · "), color = Pm.Muted)
+      full.plot?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Pm.Soft, maxLines = 6) }
+      error?.let { Text(it, color = Pm.RedText) }
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PmButton(if (resume != null) "Reprendre" else "Lecture", onClick = { play(false) }, primary = true, modifier = Modifier.focusRequester(playFocus))
         if (resume != null) PmButton("Depuis le début", onClick = { play(true) })

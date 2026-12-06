@@ -12,6 +12,8 @@ import com.izicom.promax.data.model.Session
 import com.izicom.promax.data.remote.ActivationApi
 import com.izicom.promax.data.remote.CatalogSource
 import com.izicom.promax.data.remote.DemoSource
+import com.izicom.promax.data.remote.ProMaxApi
+import com.izicom.promax.data.remote.ProMaxSource
 import com.izicom.promax.data.remote.XtreamSource
 import java.io.File
 import kotlinx.coroutines.async
@@ -36,22 +38,47 @@ class Repository(private val context: Context, val store: LocalStore) {
   var catalog: Catalog = Catalog()
     private set
 
-  /** Identifiant affiché sur l'écran d'activation (adresse MAC si la box la donne). */
-  val deviceId: String by lazy { readMac() ?: androidIdAsMac() }
+  /** Adresse MAC Ethernet (comme l'app d'origine : /sys/class/net/eth0/address). */
+  val macEth: String by lazy { readSys("eth0").orEmpty() }
 
+  /**
+   * Adresse MAC utilisée pour l'abonnement, calculée comme l'app d'origine :
+   * Wi-Fi si disponible, sinon Ethernet, sinon 02:00:00:00:00:00.
+   */
+  val macAuth: String by lazy {
+    val wifi = readWifiMac()
+    val m = if (wifi == NO_MAC || wifi.isBlank()) macEth else wifi
+    m.ifBlank { NO_MAC }
+  }
+
+  /** Identifiant affiché sur l'écran d'activation. */
+  val deviceId: String get() = macAuth.uppercase()
+
+  /** Session enregistrée, sinon reconnexion automatique par adresse MAC (box déjà activée). */
   suspend fun restoreSession(): Boolean {
-    val s = store.session() ?: return false
-    use(s)
-    return true
+    store.session()?.let { s ->
+      use(s)
+      return true
+    }
+    val r = ProMaxApi.checkMac(macAuth, macEth, serial())
+    if (r is ProMaxApi.Result.Ok) {
+      store.saveSession(r.value)
+      use(r.value)
+      return true
+    }
+    return false
   }
 
   suspend fun activate(code: String): ActivationApi.Result {
-    val r = ActivationApi.activate(code, deviceId)
-    if (r is ActivationApi.Result.Ok) {
-      store.saveSession(r.session)
-      use(r.session)
+    if (code.all { it == '0' }) return ActivationApi.activate(code, deviceId).also { if (it is ActivationApi.Result.Ok) { store.saveSession(it.session); use(it.session) } }
+    return when (val r = ProMaxApi.activate(code, macAuth, macEth)) {
+      is ProMaxApi.Result.Ok -> {
+        store.saveSession(r.value)
+        use(r.value)
+        ActivationApi.Result.Ok(r.value)
+      }
+      is ProMaxApi.Result.Error -> ActivationApi.Result.Error(r.message)
     }
-    return r
   }
 
   suspend fun logout() {
@@ -63,7 +90,12 @@ class Repository(private val context: Context, val store: LocalStore) {
 
   private fun use(s: Session) {
     session = s
-    source = if (s.demo) DemoSource() else XtreamSource(s)
+    ProMaxApi.session = s
+    source = when {
+      s.demo -> DemoSource()
+      s.espToken.isNotBlank() -> ProMaxSource() // back-office de l'éditeur
+      else -> XtreamSource(s)
+    }
   }
 
   /** Charge tout le catalogue en parallèle ; [onStep] fait avancer la barre de chargement. */
@@ -94,20 +126,32 @@ class Repository(private val context: Context, val store: LocalStore) {
     return ADULT_WORDS.any { it in n }
   }
 
-  private fun readMac(): String? =
-      listOf("eth0", "wlan0").firstNotNullOfOrNull { iface ->
-        runCatching { File("/sys/class/net/$iface/address").readText().trim().uppercase() }
-            .getOrNull()
-            ?.takeIf { it.length == 17 && it != "02:00:00:00:00:00" }
-      }
+  private fun readSys(iface: String): String? =
+      runCatching { File("/sys/class/net/$iface/address").readText().trim() }.getOrNull()?.takeIf { it.length == 17 }
 
-  @SuppressLint("HardwareIds")
-  private fun androidIdAsMac(): String {
-    val id = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID).orEmpty().padEnd(12, '0')
-    return id.take(12).uppercase().chunked(2).joinToString(":")
+  /** Même ordre que l'app d'origine : WifiManager, puis fichier système, puis interface réseau. */
+  @SuppressLint("HardwareIds", "MissingPermission")
+  private fun readWifiMac(): String {
+    val fromManager = runCatching {
+      @Suppress("DEPRECATION")
+      (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo.macAddress
+          ?.uppercase(java.util.Locale.ENGLISH)
+    }.getOrNull()
+    if (!fromManager.isNullOrBlank() && fromManager != NO_MAC) return fromManager
+    readSys("wlan0")?.takeIf { it != NO_MAC }?.let { return it }
+    return runCatching {
+      java.net.NetworkInterface.getNetworkInterfaces().toList()
+          .firstOrNull { it.name.equals("wlan0", true) }?.hardwareAddress
+          ?.joinToString(":") { "%02x".format(it) }
+    }.getOrNull() ?: NO_MAC
   }
 
+  @SuppressLint("HardwareIds")
+  private fun serial(): String =
+      Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
+
   private companion object {
+    const val NO_MAC = "02:00:00:00:00:00"
     val ADULT_WORDS = listOf("adult", "adulte", "xxx", "+18", "18+", "porn", "erotic", "érotique")
   }
 }

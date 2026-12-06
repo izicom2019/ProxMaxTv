@@ -3,6 +3,7 @@ package com.izicom.promax.data.remote
 import com.izicom.promax.data.model.Category
 import com.izicom.promax.data.model.Channel
 import com.izicom.promax.data.model.EpgEntry
+import com.izicom.promax.data.model.Episode
 import com.izicom.promax.data.model.Movie
 import com.izicom.promax.data.model.Series
 import com.izicom.promax.data.model.SeriesDetails
@@ -23,8 +24,9 @@ interface CatalogSource {
   suspend fun shortEpg(channel: Channel, limit: Int = 8): List<EpgEntry>
 
   fun liveUrl(channel: Channel): String
-  fun movieUrl(movie: Movie): String
-  fun episodeUrl(episodeId: String, extension: String): String
+  /** Fiche complète du film (résumé, lien de lecture). */
+  suspend fun movieDetails(movie: Movie): Movie
+  fun episodeUrl(episode: Episode): String
   /** Rattrapage (catch-up) : null si la chaîne ne le propose pas. */
   fun catchupUrl(channel: Channel, entry: EpgEntry): String?
 }

@@ -99,7 +99,7 @@ fun SeriesScreen(state: AppState, series: Series) {
   fun play(index: Int) {
     val src = state.repo.source ?: return
     val list = episodes.map { e ->
-      Playable("ep:${e.id}", series.title, "S${e.season} · É${e.number} · ${e.title}", src.episodeUrl(e.id, e.extension))
+      Playable("ep:${e.id}", series.title, "S${e.season} · É${e.number} · ${e.title}", src.episodeUrl(e))
     }
     val start = progress[list[index].key]?.positionMs ?: 0L
     state.go(Route.Player(list[index], start, "series:${series.id}", series.poster, queue = list.drop(index + 1)))

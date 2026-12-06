@@ -1,0 +1,217 @@
+package com.izicom.promax.data.remote
+
+import com.izicom.promax.data.model.Category
+import com.izicom.promax.data.model.Channel
+import com.izicom.promax.data.model.EpgEntry
+import com.izicom.promax.data.model.Episode
+import com.izicom.promax.data.model.Movie
+import com.izicom.promax.data.model.Series
+import com.izicom.promax.data.model.SeriesDetails
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Catalogue du back-office ProMax, lu exactement comme l'app d'origine :
+ * - TV : POST /api/v3.0/promax/liveTv → catégories avec leurs chaînes et l'URL de chaque flux
+ * - VOD : POST /api/v3.0/promax/vod → langues → onglets (tab_route) ; puis
+ *         GET /api/v3.0/promax/vod/{tab}?page=N (liste paginée) et GET /api/v3.0/promax/vod/{tab}/info?id=…
+ * - Guide : POST /api/v3.0/plus/live/epg → programme en cours / suivant
+ */
+class ProMaxSource : CatalogSource {
+
+  private data class Tab(val route: String, val name: String, val serie: Boolean)
+
+  private val tabsLock = Mutex()
+  private var tabs: List<Tab>? = null
+  private var liveCache: Pair<List<Category>, List<Channel>>? = null
+
+  /** Nombre de pages lues par onglet au chargement (le reste via la recherche du serveur). */
+  private val pagesPerTab = 2
+
+  // ---------------------------------------------------------------- TV en direct
+
+  private suspend fun live(): Pair<List<Category>, List<Channel>> {
+    liveCache?.let { return it }
+    val r = ProMaxApi.postJson("/api/v3.0/promax/liveTv")
+    val data = ((r as? ProMaxApi.Result.Ok)?.value as? JsonObject)?.get("data") as? JsonArray ?: return emptyList<Category>() to emptyList()
+    val cats = mutableListOf<Category>()
+    val chans = mutableListOf<Channel>()
+    var n = 0
+    data.mapNotNull { it as? JsonObject }.forEach { g ->
+      val gid = g.str("group_id")
+      // Catégorie protégée par code (adultes) : on la nomme pour que le contrôle parental la masque
+      val secure = g.str("secure") == "true"
+      cats += Category(gid, if (secure) "${g.str("group_name")} (18+)" else g.str("group_name"))
+      (g["channels"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.forEach { c ->
+        n++
+        chans += Channel(
+            id = c.str("id"),
+            number = n,
+            name = c.str("channel_name"),
+            logo = c.strOrNull("channel_image"),
+            categoryId = gid,
+            catchupDays = if (c.str("have_timeshift") == "true") 3 else 0,
+            url = c.strOrNull("channel_url"),
+            tsUser = c.strOrNull("username"),
+            tsPass = c.strOrNull("password"),
+        )
+      }
+    }
+    return (cats to chans).also { liveCache = it }
+  }
+
+  override suspend fun liveCategories() = live().first
+  override suspend fun channels(categoryId: String?) = live().second.filter { categoryId == null || it.categoryId == categoryId }
+  override fun liveUrl(channel: Channel) = channel.url.orEmpty()
+
+  override suspend fun shortEpg(channel: Channel, limit: Int): List<EpgEntry> {
+    val body = buildJsonObject {
+      put("channel_id", channel.id)
+      put("channel_name", channel.name)
+    }
+    val o = (ProMaxApi.postJson("/api/v3.0/plus/live/epg", body, auth = false) as? ProMaxApi.Result.Ok)?.value as? JsonObject ?: return emptyList()
+    return listOfNotNull(program(o["chanel_Program_Now"]), program(o["chanel_Program_Next"]))
+  }
+
+  private fun program(e: JsonElement?): EpgEntry? {
+    val o = e as? JsonObject ?: return null
+    val start = parseDate(o.strOrNull("program_Start")) ?: return null
+    val stop = parseDate(o.strOrNull("program_Stop")) ?: return null
+    return EpgEntry(o.str("program_Name"), o.str("program_Descriptio"), start, stop)
+  }
+
+  private fun parseDate(s: String?): Long? =
+      s?.let { runCatching { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).parse(it)?.time }.getOrNull() }
+
+  /** Même format d'URL que le rattrapage de l'app d'origine. */
+  override fun catchupUrl(channel: Channel, entry: EpgEntry): String? {
+    if (channel.catchupDays <= 0 || channel.tsUser == null || channel.tsPass == null) return null
+    val start = Date(entry.startMs)
+    val minutes = TimeUnit.MINUTES.convert(kotlin.math.abs(entry.startMs - System.currentTimeMillis()), TimeUnit.MILLISECONDS)
+    val fmt = SimpleDateFormat("yy-MM-dd:HH-mm", Locale.US)
+    return "http://167.86.103.7:9000/timeshift/${channel.tsUser}/${channel.tsPass}/${channel.id}/${fmt.format(start)}/$minutes"
+  }
+
+  // ---------------------------------------------------------------- VOD
+
+  private suspend fun tabs(): List<Tab> =
+      tabsLock.withLock {
+        tabs?.let { return@withLock it }
+        val r = ProMaxApi.postJson("/api/v3.0/promax/vod")
+        val data = ((r as? ProMaxApi.Result.Ok)?.value as? JsonObject)?.get("data") as? JsonArray ?: return@withLock emptyList()
+        val list = data.mapNotNull { it as? JsonObject }.flatMap { lang ->
+          val serie = lang.str("type").equals("serie", ignoreCase = true)
+          val langName = lang.str("language_name")
+          (lang["language_data"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { t ->
+            val route = t.strOrNull("tab_route") ?: return@mapNotNull null
+            Tab(route, listOf(langName, t.str("tab_name")).filter { it.isNotBlank() }.joinToString(" · "), serie)
+          }
+        }
+        tabs = list
+        list
+      }
+
+  /** Lit les [pagesPerTab] premières pages d'un onglet. */
+  private suspend fun pages(route: String): List<JsonObject> = coroutineScope {
+    (1..pagesPerTab).map { p ->
+      async {
+        val r = ProMaxApi.get("/api/v3.0/promax/vod/$route?page=$p")
+        ((r as? ProMaxApi.Result.Ok)?.value as? JsonObject)?.get("data").let { it as? JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
+      }
+    }.awaitAll().flatten()
+  }
+
+  override suspend fun movieCategories() = tabs().filter { !it.serie }.map { Category(it.route, it.name) }
+  override suspend fun seriesCategories() = tabs().filter { it.serie }.map { Category(it.route, it.name) }
+
+  override suspend fun movies(categoryId: String?): List<Movie> = coroutineScope {
+    val routes = if (categoryId != null) listOf(categoryId) else tabs().filter { !it.serie }.map { it.route }
+    routes.map { route ->
+      async {
+        pages(route).map { o ->
+          Movie(
+              id = o.strOrNull("id") ?: o.str("id_movie"),
+              title = o.str("name"),
+              poster = o.strOrNull("image"),
+              categoryId = route,
+              year = o.strOrNull("year"),
+              rating = o.strOrNull("rate"),
+              variant = route,
+          )
+        }
+      }
+    }.awaitAll().flatten().distinctBy { it.categoryId + it.id }
+  }
+
+  override suspend fun series(categoryId: String?): List<Series> = coroutineScope {
+    val routes = if (categoryId != null) listOf(categoryId) else tabs().filter { it.serie }.map { it.route }
+    routes.map { route ->
+      async {
+        pages(route).map { o ->
+          Series(
+              id = o.str("id_serie"),
+              title = o.str("name"),
+              poster = o.strOrNull("image"),
+              categoryId = route,
+              year = o.strOrNull("year"),
+              rating = o.strOrNull("rating"),
+              plot = o.strOrNull("description"),
+              variant = route,
+          )
+        }
+      }
+    }.awaitAll().flatten().distinctBy { it.categoryId + it.id }
+  }
+
+  override suspend fun movieDetails(movie: Movie): Movie {
+    val route = movie.variant ?: movie.categoryId
+    val o = (ProMaxApi.get("/api/v3.0/promax/vod/$route/info?id=${movie.id}") as? ProMaxApi.Result.Ok)?.value as? JsonObject ?: return movie
+    return movie.copy(
+        plot = o.strOrNull("description") ?: movie.plot,
+        rating = o.strOrNull("rating") ?: movie.rating,
+        year = o.strOrNull("year") ?: movie.year,
+        trailer = o.strOrNull("trailler"),
+        backdrop = o.strOrNull("background_image"),
+        poster = movie.poster ?: o.strOrNull("image"),
+        url = o.strOrNull("url"),
+    )
+  }
+
+  override suspend fun seriesDetails(series: Series): SeriesDetails {
+    val route = series.variant ?: series.categoryId
+    val o = (ProMaxApi.get("/api/v3.0/promax/vod/$route/info?id=${series.id}") as? ProMaxApi.Result.Ok)?.value as? JsonObject
+        ?: return SeriesDetails(series, emptyMap())
+    val genres = (o["category"] as? JsonArray).orEmpty().mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+    val full = series.copy(plot = o.strOrNull("description") ?: series.plot, genre = genres.take(2).joinToString(", ").ifBlank { series.genre })
+    val seasons = sortedMapOf<Int, List<Episode>>()
+    (o["saisons"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.forEachIndexed { si, s ->
+      val sn = s.str("season").filter { it.isDigit() }.toIntOrNull() ?: (si + 1)
+      seasons[sn] = (s["episodes"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapIndexed { ei, e ->
+        val en = e.str("episode").filter { it.isDigit() }.toIntOrNull() ?: (ei + 1)
+        Episode(
+            id = "${series.id}-$sn-$en",
+            season = sn,
+            number = en,
+            title = e.strOrNull("name") ?: "Épisode $en",
+            url = e.strOrNull("url"),
+            plot = e.strOrNull("description"),
+        )
+      }.sortedBy { it.number }
+    }
+    return SeriesDetails(full, seasons)
+  }
+
+  override fun episodeUrl(episode: Episode) = episode.url.orEmpty()
+}
