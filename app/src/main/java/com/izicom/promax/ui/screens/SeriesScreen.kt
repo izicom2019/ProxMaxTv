@@ -176,7 +176,7 @@ fun SeriesScreen(state: AppState, series: Series) {
           verticalArrangement = Arrangement.spacedBy(10.dp),
           contentPadding = PaddingValues(bottom = 24.dp),
       ) {
-        itemsIndexed(episodes, key = { _, e -> e.id }) { i, e ->
+        itemsIndexed(episodes) { i, e ->
           val fr = remember { FocusRequester() }
           DisposableEffect(i, fr) {
             requesters[i] = fr

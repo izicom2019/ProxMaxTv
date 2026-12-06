@@ -173,8 +173,8 @@ private fun HomeSection(state: AppState) {
       Column {
         SectionTitle("Ma liste")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp)) {
-          items(favSeries, key = { "s" + it.id }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }) }
-          items(favMovies, key = { "m" + it.id }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }) }
+          items(favSeries) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }) }
+          items(favMovies) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }) }
         }
       }
     }
@@ -183,7 +183,7 @@ private fun HomeSection(state: AppState) {
       Column {
         SectionTitle("Chaînes en direct")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 40.dp)) {
-          items(channels.take(30), key = { it.id }) { c -> ChannelChip(c) { playChannel(state, c) } }
+          items(channels.take(30)) { c -> ChannelChip(c) { playChannel(state, c) } }
         }
       }
     }
@@ -191,7 +191,7 @@ private fun HomeSection(state: AppState) {
       Column {
         SectionTitle("Films")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp)) {
-          items(movies.take(40), key = { it.id }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year) }
+          items(movies.take(40)) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year) }
         }
       }
     }
@@ -199,7 +199,7 @@ private fun HomeSection(state: AppState) {
       Column {
         SectionTitle("Séries")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp)) {
-          items(series.take(40), key = { it.id }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year) }
+          items(series.take(40)) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year) }
         }
       }
     }

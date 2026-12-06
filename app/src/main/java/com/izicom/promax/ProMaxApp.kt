@@ -20,6 +20,12 @@ class ProMaxApp : Application(), SingletonImageLoader.Factory {
 
   override fun onCreate() {
     super.onCreate()
+    // En cas de plantage : on garde l'erreur pour l'afficher au prochain lancement
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { t, e ->
+      runCatching { java.io.File(filesDir, "crash.txt").writeText(e.stackTraceToString().take(4000)) }
+      previous?.uncaughtException(t, e)
+    }
     repository = Repository(this, LocalStore(this))
     updater = Updater(this)
   }

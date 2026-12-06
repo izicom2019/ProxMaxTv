@@ -8,7 +8,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.izicom.promax.ui.screens.CrashDialog
 import androidx.compose.ui.Modifier
 import com.izicom.promax.ui.AppState
 import com.izicom.promax.ui.Route
@@ -44,6 +48,14 @@ class MainActivity : ComponentActivity() {
             is Route.Player -> PlayerScreen(state, r)
           }
           // Fenêtre de mise à jour par-dessus n'importe quel écran (sauf le lecteur)
+          // Rapport du dernier plantage (à envoyer en capture pour correction)
+          var crash by remember { mutableStateOf(runCatching { java.io.File(app.filesDir, "crash.txt").takeIf { it.exists() }?.readText() }.getOrNull()) }
+          crash?.let { text ->
+            CrashDialog(text) {
+              java.io.File(app.filesDir, "crash.txt").delete()
+              crash = null
+            }
+          }
           state.pendingUpdate?.let { rel ->
             if (state.current !is Route.Player) UpdateDialog(state, rel)
           }

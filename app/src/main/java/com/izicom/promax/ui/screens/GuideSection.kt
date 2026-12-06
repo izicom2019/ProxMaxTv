@@ -67,10 +67,10 @@ fun GuideSection(state: AppState) {
       }
     }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 40.dp)) {
-      items(cats, key = { it.id }) { c -> Chip(c.name, c.id == cat, { cat = c.id }) }
+      items(cats) { c -> Chip(c.name, c.id == cat, { cat = c.id }) }
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 40.dp, end = 40.dp)) {
-      items(channels, key = { it.id }) { ch -> GuideRow(state, ch) { e -> selected = ch to e } }
+      items(channels) { ch -> GuideRow(state, ch) { e -> selected = ch to e } }
     }
   }
 }

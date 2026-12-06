@@ -103,19 +103,19 @@ fun SearchSection(state: AppState) {
     if (channels.isNotEmpty()) item {
       Column {
         SectionTitle("Chaînes")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(channels, key = { it.id }) { c -> ChannelChip(c) { playChannel(state, c) } } }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(channels) { c -> ChannelChip(c) { playChannel(state, c) } } }
       }
     }
     if (series.isNotEmpty()) item {
       Column {
         SectionTitle("Séries")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(series, key = { it.id }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }) } }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(series) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }) } }
       }
     }
     if (movies.isNotEmpty()) item {
       Column {
         SectionTitle("Films")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(movies, key = { it.id }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }) } }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(movies) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }) } }
       }
     }
   }
@@ -222,6 +222,24 @@ fun UpdateDialog(state: AppState, rel: Updater.Release) {
         )
         PmButton("Plus tard", onClick = { state.pendingUpdate = null })
       }
+    }
+  }
+}
+
+/** Affiche l'erreur du dernier plantage pour qu'on puisse la corriger. */
+@Composable
+fun CrashDialog(text: String, onClose: () -> Unit) {
+  val first = remember { FocusRequester() }
+  LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+  Box(Modifier.fillMaxSize().background(Color(0xF00A0A0A)), contentAlignment = Alignment.Center) {
+    Column(
+        Modifier.width(900.dp).background(Pm.Surface, RoundedCornerShape(16.dp)).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text("L'application s'est arrêtée", style = MaterialTheme.typography.headlineMedium)
+      Text("Faites une capture de cet écran et envoyez-la pour correction.", color = Pm.Muted)
+      Text(text.lines().take(14).joinToString("\n"), style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
+      PmButton("Fermer", onClick = onClose, primary = true, modifier = Modifier.focusRequester(first))
     }
   }
 }

@@ -39,7 +39,7 @@ import com.izicom.promax.ui.theme.Pm
 private fun CategoryRow(cats: List<Category>, selected: String?, onSelect: (String?) -> Unit) {
   LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 40.dp)) {
     item { Chip("Toutes", selected == null, { onSelect(null) }) }
-    items(cats, key = { it.id }) { c -> Chip(c.name, selected == c.id, { onSelect(c.id) }) }
+    items(cats) { c -> Chip(c.name, selected == c.id, { onSelect(c.id) }) }
   }
 }
 
@@ -58,7 +58,7 @@ fun LiveSection(state: AppState) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       item { CatLine("Toutes les chaînes", cat == null) { cat = null } }
-      items(cats, key = { it.id }) { c -> CatLine(c.name, cat == c.id) { cat = c.id } }
+      items(cats) { c -> CatLine(c.name, cat == c.id) { cat = c.id } }
     }
     // Chaînes
     LazyVerticalGrid(
@@ -68,7 +68,7 @@ fun LiveSection(state: AppState) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      items(channels, key = { it.id }) { c -> ChannelChip(c) { playChannel(state, c) } }
+      items(channels) { c -> ChannelChip(c) { playChannel(state, c) } }
     }
   }
 }
@@ -102,7 +102,7 @@ fun MoviesSection(state: AppState) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-      items(movies, key = { it.id }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year) }
+      items(movies) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year) }
     }
   }
 }
@@ -123,7 +123,7 @@ fun SeriesSection(state: AppState) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-      items(series, key = { it.id }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year) }
+      items(series) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year) }
     }
   }
 }
