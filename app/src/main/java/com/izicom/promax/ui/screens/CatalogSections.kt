@@ -228,6 +228,8 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
     }
   }
   LaunchedEffect(tabId) { if (list.isEmpty()) loadMore() }
+  // Filtres appliqués aux titres chargés ; s'il en reste peu, on charge d'autres pages
+  val shown = remember(filter, list.size) { applyFilter(list, filter) }
   // Près du bas (12 dernières affiches) → page suivante
   val nearEnd by remember(tabId) {
     androidx.compose.runtime.derivedStateOf {
@@ -237,8 +239,6 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
   }
   LaunchedEffect(nearEnd, page) { if (nearEnd) loadMore() }
 
-  // Filtres appliqués aux titres chargés ; s'il en reste peu, on charge d'autres pages
-  val shown = remember(filter, list.size) { applyFilter(list, filter) }
   LaunchedEffect(filter, list.size, end, loading) { if (filter.active && shown.size < 30 && !end && !loading) loadMore() }
 
   if (list.isEmpty()) { if (!end) LoadingVod() else EmptyVod(state, title); return }
