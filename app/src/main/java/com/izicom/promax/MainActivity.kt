@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
             is Route.SeriesDetail -> SeriesScreen(state, r.series)
             is Route.MovieDetail -> MovieScreen(state, r.movie)
             is Route.Player -> PlayerScreen(state, r)
+            is Route.Trailer -> com.izicom.promax.ui.screens.TrailerScreen(state, r.youtubeId)
           }
           // Fenêtre de mise à jour par-dessus n'importe quel écran (sauf le lecteur)
           // Rapport du dernier plantage (à envoyer en capture pour correction)

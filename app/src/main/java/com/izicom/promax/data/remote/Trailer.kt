@@ -1,8 +1,5 @@
 package com.izicom.promax.data.remote
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -38,18 +35,5 @@ object Trailer {
     runCatching {
       Http.client.newCall(okhttp3.Request.Builder().url(url).header("Range", "bytes=0-1").build()).execute().use { it.isSuccessful }
     }.getOrDefault(false)
-  }
-
-  /** Secours : app YouTube (Android TV) puis navigateur. */
-  fun openYoutube(context: Context, raw: String?): Boolean {
-    val id = youtubeId(raw) ?: return false
-    val intents = listOf(
-        Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")),
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id")),
-    )
-    for (i in intents) {
-      if (runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return true
-    }
-    return false
   }
 }

@@ -45,7 +45,6 @@ fun MovieScreen(state: AppState, movie: Movie) {
   val progress by state.repo.store.progress(profileId).collectAsState(initial = emptyMap())
   val favorites by state.repo.store.favorites(profileId).collectAsState(initial = emptySet())
   val scope = rememberCoroutineScope()
-  val context = androidx.compose.ui.platform.LocalContext.current
   val playFocus = remember { FocusRequester() }
   val key = "movie:${movie.id}"
   val resume = progress[key]
@@ -89,8 +88,10 @@ fun MovieScreen(state: AppState, movie: Movie) {
             val url = com.izicom.promax.data.remote.Trailer.directUrl(full.trailer)
             if (url != null) {
               state.go(Route.Player(Playable("trailer:${movie.id}", full.title, "Bande-annonce", url), startMs = 0, aspectKey = "trailer", poster = full.poster))
-            } else if (!com.izicom.promax.data.remote.Trailer.openYoutube(context, full.trailer)) {
-              error = "Bande-annonce indisponible"
+            } else {
+              // Lecteur YouTube intégré à l'app (jamais de navigateur externe)
+              val id = com.izicom.promax.data.remote.Trailer.youtubeId(full.trailer)
+              if (id != null) state.go(Route.Trailer(id)) else error = "Bande-annonce indisponible"
             }
           }
         })

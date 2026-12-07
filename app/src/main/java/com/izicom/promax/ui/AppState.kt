@@ -19,6 +19,8 @@ sealed interface Route {
   data object Home : Route
   data class SeriesDetail(val series: Series) : Route
   data class MovieDetail(val movie: Movie) : Route
+  /** Bande-annonce YouTube lue dans l'app. */
+  data class Trailer(val youtubeId: String) : Route
   /**
    * [aspectKey] : clé pour mémoriser le format d'image (chaîne, film ou série).
    * [queue] : épisodes suivants, enchaînés automatiquement.
