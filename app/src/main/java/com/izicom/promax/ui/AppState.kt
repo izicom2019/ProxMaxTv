@@ -51,6 +51,9 @@ class AppState(val app: ProMaxApp) {
   }
   val vodCache = mutableMapOf<String, VodPage>()
 
+  /** Lecteur Musique / Coran partagé (continue en changeant d'onglet). */
+  val audio by lazy { com.izicom.promax.player.AudioPlayer(app) }
+
   val current: Route get() = stack.last()
 
   fun go(r: Route) {

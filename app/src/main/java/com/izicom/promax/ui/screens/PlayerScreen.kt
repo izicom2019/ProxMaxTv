@@ -94,6 +94,8 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   var panel by remember { mutableStateOf(false) }
   var aspect by remember { mutableStateOf(AspectMode.AUTO) }
   var speed by remember { mutableStateOf(1f) }
+  // Une vidéo démarre : la musique s'arrête
+  LaunchedEffect(Unit) { state.audio.pause() }
   var autoQuality by remember { mutableStateOf(com.izicom.promax.player.StreamQuality.current != com.izicom.promax.data.model.Quality.HIGH) }
   var qualityTouched by remember { mutableStateOf(false) }
   var boost by remember { mutableStateOf(100) }
