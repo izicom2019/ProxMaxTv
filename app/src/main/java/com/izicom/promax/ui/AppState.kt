@@ -58,7 +58,14 @@ class AppState(val app: ProMaxApp) {
     stack[stack.lastIndex] = r
   }
 
+  private var lastBack = 0L
+
   fun back(): Boolean {
+    // Une seule pression sur Retour = un seul écran en arrière (certaines télécommandes / vues
+    // web envoient l'évènement deux fois, ce qui renvoyait directement à l'Accueil)
+    val now = android.os.SystemClock.uptimeMillis()
+    if (now - lastBack < 450) return true
+    lastBack = now
     if (stack.size <= 1) return false
     stack.removeAt(stack.lastIndex)
     return true

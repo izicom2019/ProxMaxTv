@@ -36,6 +36,13 @@ fun TrailerScreen(state: AppState, youtubeId: String) {
       settings.domStorageEnabled = true
       settings.mediaPlaybackRequiresUserGesture = false
       webChromeClient = WebChromeClient()
+      // Retour géré ici une seule fois (sinon la vue web le relaie aussi à l'activité)
+      setOnKeyListener { _, keyCode, event ->
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+          if (event.action == android.view.KeyEvent.ACTION_UP) state.back()
+          true
+        } else false
+      }
       // Tous les liens restent dans la vue : jamais de navigateur externe
       webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) = false
