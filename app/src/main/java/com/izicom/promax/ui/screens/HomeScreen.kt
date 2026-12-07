@@ -82,7 +82,9 @@ fun HomeScreen(state: AppState) {
   val contentFocus = remember { androidx.compose.ui.focus.FocusRequester() }
   // Menu sélectionné au 1er affichage seulement (au retour d'une fiche, la sélection revient sur la carte ouverte)
   LaunchedEffect(Unit) {
-    if (!state.navFocusedOnce || state.homeLastKey == null) {
+    // Uniquement au tout premier affichage : au retour d'une fiche (Accueil, Films, Séries…),
+    // la sélection doit revenir sur l'affiche ouverte, pas sur le menu
+    if (!state.navFocusedOnce) {
       state.navFocusedOnce = true
       kotlinx.coroutines.delay(150); runCatching { navFocus.requestFocus() }
     }

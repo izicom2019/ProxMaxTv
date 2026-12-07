@@ -334,8 +334,11 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
     val idx = shown.indexOfFirst { key(it) == k }
     if (idx >= 0) {
       if (grid.layoutInfo.visibleItemsInfo.none { it.index == idx }) grid.scrollToItem(idx)
-      kotlinx.coroutines.delay(80)
-      runCatching { restore.requestFocus() }
+      // Attend que l'affiche soit affichée puis lui rend la sélection (quelques essais)
+      repeat(5) {
+        kotlinx.coroutines.delay(100)
+        if (runCatching { restore.requestFocus(); true }.getOrDefault(false)) return@LaunchedEffect
+      }
     }
   }
 
