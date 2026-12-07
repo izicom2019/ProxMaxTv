@@ -2,6 +2,8 @@ package com.izicom.promax.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,7 +107,6 @@ fun AudioSection(state: AppState, quran: Boolean) {
   androidx.compose.runtime.SideEffect { state.audioPageVisible = isCurrent }
   androidx.compose.runtime.DisposableEffect(Unit) { onDispose { state.audioPageVisible = false } }
   var eqOpen by remember { mutableStateOf(false) }
-  BackHandler(enabled = eqOpen) { eqOpen = false }
 
   val bar = false
   Backdrop(null, fallback = if (quran) 3 else 4, scrim = if (quran) Scrim.HEAVY else Scrim.LEFT)
@@ -261,23 +262,45 @@ private fun LargePlayer(audio: AudioPlayer, item: AudioItem, onEq: () -> Unit) {
   }
 }
 
-/** Égaliseur : préréglages, 5 bandes (▲/▼ pour régler), basses. */
+/**
+ * Égaliseur dans une fenêtre au premier plan : la sélection ne peut pas en sortir.
+ * Bandes : ◀/▶ pour changer de bande, OK pour régler (▲/▼), OK ou Retour pour valider.
+ */
 @Composable
 private fun EqualizerPanel(audio: AudioPlayer, onClose: () -> Unit) {
-  Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
-    Glass(Modifier.align(Alignment.Center).width(760.dp), radius = 22.dp, padding = 24.dp) {
+  var editing by remember { mutableStateOf<Int?>(null) }
+  val first = remember { androidx.compose.ui.focus.FocusRequester() }
+  androidx.compose.ui.window.Dialog(
+      onDismissRequest = { if (editing != null) editing = null else onClose() },
+      properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    LaunchedEffect(Unit) { delay(80); runCatching { first.requestFocus() } }
+    Glass(Modifier.width(780.dp), radius = 22.dp, padding = 24.dp) {
       Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text("Égaliseur", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
           Chip("Fermer", false, onClose)
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          items(AudioPlayer.Preset.entries.filter { it != AudioPlayer.Preset.CUSTOM }) { p -> Chip(p.label, p == audio.preset, { audio.choosePreset(p) }) }
-          if (audio.preset == AudioPlayer.Preset.CUSTOM) item { Chip("Perso", true, {}) }
+        val presets = AudioPlayer.Preset.entries.filter { it != AudioPlayer.Preset.CUSTOM }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          presets.forEach { p ->
+            val sel = p == audio.preset
+            Chip(p.label, sel, { audio.choosePreset(p) },
+                if (p == audio.preset || (audio.preset == AudioPlayer.Preset.CUSTOM && p == presets.first())) Modifier.focusRequester(first) else Modifier)
+          }
+          if (audio.preset == AudioPlayer.Preset.CUSTOM) Chip("Perso", true, {})
         }
-        Text("Sélectionnez une bande puis réglez avec ▲ / ▼", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
+        Text(
+            if (editing == null) "Choisissez une bande et appuyez sur OK pour la régler"
+            else "▲ / ▼ pour régler · OK ou Retour pour valider",
+            style = MaterialTheme.typography.labelMedium, color = if (editing == null) Pm.Muted else Pm.RedText,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.fillMaxWidth().height(220.dp)) {
-          audio.bandLabels.forEachIndexed { b, label -> Band(label, audio.gains[b], Modifier.weight(1f)) { audio.setGain(b, it) } }
+          audio.bandLabels.forEachIndexed { b, label ->
+            Band(label, audio.gains[b], editing == b, Modifier.weight(1f),
+                onToggle = { editing = if (editing == b) null else b },
+                onExit = { editing = null }) { audio.setGain(b, it) }
+          }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("Basses +", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(110.dp))
@@ -288,24 +311,28 @@ private fun EqualizerPanel(audio: AudioPlayer, onClose: () -> Unit) {
   }
 }
 
-/** Une bande de l'égaliseur : focus à la télécommande, ▲/▼ = ±1 dB, appui = 0 dB. */
+/** Une bande : en réglage (OK), ▲/▼ = ±1 dB et la sélection reste dessus ; OK/Retour = valider. */
 @Composable
-private fun Band(label: String, db: Int, modifier: Modifier, onChange: (Int) -> Unit) {
+private fun Band(label: String, db: Int, editing: Boolean, modifier: Modifier, onToggle: () -> Unit, onExit: () -> Unit, onChange: (Int) -> Unit) {
   TvBox(
-      onClick = { onChange(0) },
-      modifier = modifier.fillMaxHeight().onPreviewKeyEvent { e ->
-        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-        when (e.key) {
-          Key.DirectionUp -> { onChange(db + 1); true }
-          Key.DirectionDown -> { onChange(db - 1); true }
-          else -> false
-        }
-      },
-      color = Color(0x1AFFFFFF), focusScale = 1.04f,
+      onClick = onToggle,
+      modifier = modifier.fillMaxHeight()
+          .then(if (editing) Modifier.border(3.dp, Pm.Red, RoundedCornerShape(14.dp)) else Modifier)
+          .onPreviewKeyEvent { e ->
+            if (!editing || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (e.key) {
+              Key.DirectionUp -> { onChange(db + 1); true }
+              Key.DirectionDown -> { onChange(db - 1); true }
+              Key.DirectionLeft, Key.DirectionRight -> true // on reste sur la bande pendant le réglage
+              Key.Back, Key.Escape -> { onExit(); true }
+              else -> false
+            }
+          },
+      color = if (editing) Color(0x33E3262F) else Color(0x1AFFFFFF), focusScale = 1.04f,
   ) {
     Column(Modifier.fillMaxSize().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text("${if (db > 0) "+" else ""}$db dB", style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
-      // Barre verticale : centre = 0 dB, de -12 à +12
+      Text("${if (db > 0) "+" else ""}$db dB", style = MaterialTheme.typography.labelMedium, color = if (editing) Pm.RedText else Pm.Soft)
+      // Barre verticale : de -12 à +12 dB
       Box(Modifier.weight(1f).width(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x33FFFFFF))) {
         val frac = (db + 12) / 24f
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(frac.coerceIn(0.02f, 1f)).background(Pm.Red))
