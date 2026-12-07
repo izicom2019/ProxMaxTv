@@ -180,8 +180,8 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
     if (serie) {
       val cached = state.repo.catalog.series.filter { it.categoryId == tabId }
       var fetched by remember(tabId) { mutableStateOf<List<com.izicom.promax.data.model.Series>?>(null) }
-      if (cached.isEmpty() && tabId != null) LaunchedEffect(tabId) { fetched = runCatching { state.repo.source?.series(tabId) }.getOrNull().orEmpty() }
-      val list = cached.ifEmpty { fetched.orEmpty() }
+      if (tabId != null) LaunchedEffect(tabId) { fetched = runCatching { state.repo.source?.series(tabId) }.getOrNull().orEmpty() }
+      val list = fetched?.ifEmpty { cached } ?: cached
       if (list.isEmpty()) { if (cached.isEmpty() && fetched == null) LoadingVod() else EmptyVod(state, title) }
       LazyVerticalGrid(
           columns = GridCells.Adaptive(150.dp),
@@ -192,8 +192,8 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
     } else {
       val cached = state.repo.catalog.movies.filter { it.categoryId == tabId }
       var fetched by remember(tabId) { mutableStateOf<List<com.izicom.promax.data.model.Movie>?>(null) }
-      if (cached.isEmpty() && tabId != null) LaunchedEffect(tabId) { fetched = runCatching { state.repo.source?.movies(tabId) }.getOrNull().orEmpty() }
-      val list = cached.ifEmpty { fetched.orEmpty() }
+      if (tabId != null) LaunchedEffect(tabId) { fetched = runCatching { state.repo.source?.movies(tabId) }.getOrNull().orEmpty() }
+      val list = fetched?.ifEmpty { cached } ?: cached
       if (list.isEmpty()) { if (cached.isEmpty() && fetched == null) LoadingVod() else EmptyVod(state, title) }
       LazyVerticalGrid(
           columns = GridCells.Adaptive(150.dp),

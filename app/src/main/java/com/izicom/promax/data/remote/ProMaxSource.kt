@@ -126,7 +126,7 @@ class ProMaxSource : CatalogSource {
         list
       }
 
-  private val gate = Semaphore(4)
+  private val gate = Semaphore(6)
   private val pageCache = java.util.concurrent.ConcurrentHashMap<String, List<JsonObject>>()
   var lastRaw: String = "" // dernière réponse brute (écran Diagnostic)
     private set
@@ -139,7 +139,7 @@ class ProMaxSource : CatalogSource {
   /** Une page d'un onglet ; accepte {"data":[…]} ou {"data":{"data":[…]}} ou une liste directe. */
   private suspend fun page(route: String, p: Int): List<JsonObject> {
     pageCache["$route#$p"]?.let { return it }
-    // Le serveur refuse les rafales : 4 requêtes à la fois maximum, et 2 nouvelles tentatives si besoin.
+    // Le serveur refuse les rafales : 6 requêtes à la fois maximum, et 2 nouvelles tentatives si besoin.
     var r: ProMaxApi.Result<JsonElement> = ProMaxApi.Result.Error("")
     for (attempt in 0..2) {
       r = gate.withPermit { ProMaxApi.get(pageUrl(route, p)) }
@@ -163,6 +163,10 @@ class ProMaxSource : CatalogSource {
 
   /** Série ou film ? D'après le contenu de la 1re page (champ id_serie), sinon d'après le type annoncé. */
   private suspend fun isSerieTab(t: Tab): Boolean {
+    // La route suffit (movie/FR, serie/FR…) : aucune requête au démarrage
+    val head = t.route.trim('/').substringBefore('/').lowercase()
+    if (head.startsWith("serie")) return true
+    if (head.startsWith("movie") || head.startsWith("film")) return false
     val first = page(t.route, 1).firstOrNull() ?: return t.serie
     return first.containsKey("id_serie") || (first.containsKey("lastSeason") && !first.containsKey("id_movie"))
   }
@@ -187,7 +191,7 @@ class ProMaxSource : CatalogSource {
   }
 
   override suspend fun movies(categoryId: String?): List<Movie> = coroutineScope {
-    val routes = if (categoryId != null) listOf(categoryId) else tabsOf(false).map { it.route }
+    val routes = if (categoryId != null) listOf(categoryId) else tabsOf(false).take(2).map { it.route }
     routes.map { route ->
       async {
         pages(route, if (categoryId != null) pagesPerTab else 1).filterNot { it.containsKey("id_serie") }.map { o ->
@@ -206,7 +210,7 @@ class ProMaxSource : CatalogSource {
   }
 
   override suspend fun series(categoryId: String?): List<Series> = coroutineScope {
-    val routes = if (categoryId != null) listOf(categoryId) else tabsOf(true).map { it.route }
+    val routes = if (categoryId != null) listOf(categoryId) else tabsOf(true).take(2).map { it.route }
     routes.map { route ->
       async {
         pages(route, if (categoryId != null) pagesPerTab else 1).map { o ->
