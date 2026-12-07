@@ -125,7 +125,7 @@ fun AudioSection(state: AppState, quran: Boolean) {
     }
     val o = opened
     when {
-      o != null && isCurrent -> LargePlayer(audio, o) { eqOpen = true }
+      o != null && isCurrent -> LargePlayer(audio, o, onEq = { eqOpen = true }, onStop = { audio.stop(); opened = null })
       o != null -> Tracks(audio, quran, o)
       artist != null -> Grid(artistAlbums, round = false) { opened = it }
       else -> Grid(items, round = kind == AudioKind.ARTIST) { if (it.kind == AudioKind.ARTIST) artist = it else opened = it }
@@ -221,7 +221,7 @@ private fun TrackRow(i: Int, t: AudioTrack, now: Boolean, onClick: () -> Unit) {
  * à gauche pochette + titre + progression + commandes + égaliseur, à droite les titres.
  */
 @Composable
-private fun LargePlayer(audio: AudioPlayer, item: AudioItem, onEq: () -> Unit) {
+private fun LargePlayer(audio: AudioPlayer, item: AudioItem, onEq: () -> Unit, onStop: () -> Unit) {
   LaunchedEffect(Unit) { while (true) { audio.tick(); delay(500) } }
   val t = audio.current ?: return
   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -245,6 +245,8 @@ private fun LargePlayer(audio: AudioPlayer, item: AudioItem, onEq: () -> Unit) {
         Round(if (audio.playing) PmIcons.Pause else PmIcons.Play, "Lecture / pause", { audio.toggle() }, main = true)
         Round(PmIcons.Next, "Suivant", { audio.next() })
         if (audio.eqSupported) Chip("Égaliseur", audio.preset != AudioPlayer.Preset.NORMAL || audio.bass > 0, onEq)
+        // Arrête la musique, vide la liste, fait disparaître la pastille « En lecture »
+        Chip("■ Arrêter", false, onStop)
       }
       val err = audio.error
       when {
