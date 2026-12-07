@@ -89,29 +89,28 @@ fun NowPlayingPill(state: AppState) {
     }
 
     if (open) {
+      val density = androidx.compose.ui.platform.LocalDensity.current
+      // Barre fine collée juste sous le vinyle, alignée à sa droite
       Popup(
           alignment = Alignment.TopEnd,
-          offset = IntOffset(0, 140),
+          offset = IntOffset(0, with(density) { 50.dp.roundToPx() }),
           onDismissRequest = { open = false },
           properties = PopupProperties(focusable = true),
       ) {
         val playFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { playFocus.requestFocus() } }
-        Column(
-            Modifier.width(380.dp).background(Color(0xF7141418), RoundedCornerShape(18.dp)).padding(14.dp)
+        Row(
+            Modifier.background(Color(0xF2141418), RoundedCornerShape(22.dp)).padding(horizontal = 6.dp, vertical = 5.dp)
                 // ▲ referme la barre (retour sur le vinyle)
                 .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { open = false; true } else false },
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-          Text(t.artist ?: audio.source, style = MaterialTheme.typography.labelMedium, color = Pm.Muted, maxLines = 1)
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Btn(PmIcons.Prev, "Précédent") { audio.previous() }
-            Btn(if (audio.playing) PmIcons.Pause else PmIcons.Play, "Lecture / pause", main = true, modifier = Modifier.focusRequester(playFocus)) { audio.toggle() }
-            Btn(PmIcons.Next, "Suivant") { audio.next() }
-            Btn(PmIcons.Stop, "Arrêter") { open = false; audio.stop() }
-            Btn(PmIcons.Open, "Ouvrir la lecture") { open = false; state.openNowPlaying() }
-          }
+          Btn(PmIcons.Prev, "Précédent") { audio.previous() }
+          Btn(if (audio.playing) PmIcons.Pause else PmIcons.Play, "Lecture / pause", main = true, modifier = Modifier.focusRequester(playFocus)) { audio.toggle() }
+          Btn(PmIcons.Next, "Suivant") { audio.next() }
+          Btn(PmIcons.Stop, "Arrêter") { open = false; audio.stop() }
+          Btn(PmIcons.Open, "Ouvrir la lecture") { open = false; state.openNowPlaying() }
         }
       }
     }
@@ -120,8 +119,7 @@ fun NowPlayingPill(state: AppState) {
 
 @Composable
 private fun Btn(icon: ImageVector, label: String, main: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-  val s = if (main) 54.dp else 46.dp
-  TvBox(onClick = onClick, modifier = modifier.size(s), shape = CircleShape, color = if (main) Pm.Red else Color(0x24FFFFFF), focusScale = 1.12f) {
-    Icon(icon, label, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(20.dp))
+  TvBox(onClick = onClick, modifier = modifier.size(34.dp), shape = CircleShape, color = if (main) Pm.Red else Color(0x24FFFFFF), focusScale = 1.15f) {
+    Icon(icon, label, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(16.dp))
   }
 }
