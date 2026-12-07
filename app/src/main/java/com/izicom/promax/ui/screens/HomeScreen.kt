@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,6 +69,14 @@ private val NAV = listOf(Section.HOME, Section.LIVE, Section.MOVIES, Section.SER
 @Composable
 fun HomeScreen(state: AppState) {
   var section by rememberSaveable { mutableStateOf(Section.HOME) }
+  // Télécommande : le focus démarre sur l'onglet actif du menu
+  val navFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+  LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { navFocus.requestFocus() } }
+  // Retour depuis une rubrique : revient à l'Accueil avant de quitter l'app
+  androidx.activity.compose.BackHandler(enabled = section != Section.HOME) {
+    section = Section.HOME
+    runCatching { navFocus.requestFocus() }
+  }
   Box(Modifier.fillMaxSize()) {
     when (section) {
       Section.HOME -> HomeSection(state)
@@ -89,8 +98,19 @@ fun HomeScreen(state: AppState) {
         onSearch = { section = Section.SEARCH },
         onSettings = { section = Section.SETTINGS },
         avatar = state.profile?.avatar ?: 0,
+        currentFocus = navFocus,
     )
   }
+}
+
+/** Zapping en plein écran (télécommande ↑/↓ ou CH+/CH−) : chaîne voisine dans la liste. */
+fun zapChannel(state: AppState, currentKey: String, delta: Int) {
+  val list = state.repo.catalog.channels
+  if (list.isEmpty()) return
+  val i = list.indexOfFirst { "live:${it.id}" == currentKey }
+  val c = list[((if (i < 0) 0 else i) + delta).mod(list.size)]
+  val src = state.repo.source ?: return
+  state.replace(Route.Player(Playable("live:${c.id}", c.name, "En direct", src.liveUrl(c), isLive = true), startMs = 0, aspectKey = "live:${c.id}", poster = c.logo))
 }
 
 /** Accueil : grande affiche à la une + rangées. */

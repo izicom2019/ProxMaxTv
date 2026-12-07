@@ -1,6 +1,7 @@
 package com.izicom.promax.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -123,6 +124,7 @@ fun <T> TopNav(
     onSettings: () -> Unit,
     avatar: Int,
     modifier: Modifier = Modifier,
+    currentFocus: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
   // Bandeau opaque en dégradé : le contenu qui défile passe dessous sans se mélanger au menu
   Row(
@@ -140,7 +142,8 @@ fun <T> TopNav(
       val sel = item == current
       TvBox(
           onClick = { onSelect(item) },
-          modifier = Modifier.height(38.dp),
+          modifier = Modifier.height(38.dp).then(
+              if (sel && currentFocus != null) Modifier.focusRequester(currentFocus) else Modifier),
           shape = RoundedCornerShape(19.dp),
           color = if (sel) Color(0x29FFFFFF) else Color.Transparent,
           focusedColor = Color(0x4DFFFFFF),

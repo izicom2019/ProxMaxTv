@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,7 @@ import com.izicom.promax.ui.components.Backdrop
 import com.izicom.promax.ui.components.Chip
 import com.izicom.promax.ui.components.Glass
 import com.izicom.promax.ui.components.LiveDot
+import com.izicom.promax.ui.components.LivePreview
 import com.izicom.promax.ui.components.PillButton
 import com.izicom.promax.ui.components.PmIcons
 import com.izicom.promax.ui.components.PosterCard
@@ -103,9 +105,11 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
       LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(channels) { c ->
           TvBox(
-              onClick = { playChannel(state, c) },
+              // Télécommande : le focus sélectionne (aperçu), OK ouvre en plein écran.
+              // Tactile / souris : 1er appui = aperçu, 2e appui sur la même chaîne = plein écran.
+              onClick = { if (current?.id == c.id) playChannel(state, c) else focused = c },
               modifier = Modifier.fillMaxWidth().height(62.dp).onFocusChanged { if (it.isFocused) focused = c },
-              color = Color.Transparent,
+              color = if (current?.id == c.id) Color(0x1FFFFFFF) else Color.Transparent,
               focusScale = 1.02f,
           ) {
             Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -123,8 +127,10 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
     }
     // Aperçu
     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xB8121216))) {
+      Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Color(0xFF000000))) {
         if (!current?.logo.isNullOrBlank()) AsyncImage(current?.logo, null, Modifier.align(Alignment.Center).size(160.dp, 110.dp), contentScale = ContentScale.Fit)
+        // Aperçu vidéo de la chaîne sélectionnée
+        LivePreview(current?.let { state.repo.source?.liveUrl(it) }, Modifier.fillMaxSize())
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { Tag("EN DIRECT", filled = true) }
       }
       Glass(Modifier.fillMaxWidth().weight(1f), padding = 18.dp) {

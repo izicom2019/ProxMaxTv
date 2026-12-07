@@ -210,11 +210,8 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   // Contrôles masqués : le focus revient au lecteur pour recevoir les touches
   LaunchedEffect(overlay, panel) { if (!overlay && !panel) runCatching { rootFocus.requestFocus() } }
   // Retour : ferme d'abord le panneau, puis masque les contrôles, puis quitte le lecteur
+  // Retour : ferme le panneau s'il est ouvert, sinon quitte le lecteur (géré par MainActivity)
   BackHandler(enabled = panel) { panel = false; wake() }
-  BackHandler(enabled = !panel && overlay && playing) {
-    overlay = false
-    runCatching { rootFocus.requestFocus() }
-  }
 
   // --- Télécommande quand les contrôles sont masqués ---
   Box(
@@ -233,6 +230,8 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
           .focusable()
           .onPreviewKeyEvent { ev ->
             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            // La touche Retour n'est jamais consommée ici : elle doit fermer le lecteur
+            if (ev.key == Key.Back || ev.key == Key.Escape) return@onPreviewKeyEvent false
             val e = engine
             when (ev.key) {
               Key.MediaPlayPause -> { if (e?.isPlaying == true) e.pause() else e?.resume(); wake(); true }
@@ -241,11 +240,17 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
               Key.MediaFastForward -> { if (!item.isLive) e?.let { it.seekTo(it.positionMs + SEEK_MS * 3) }; wake(); true }
               Key.MediaRewind -> { if (!item.isLive) e?.let { it.seekTo(it.positionMs - SEEK_MS * 3) }; wake(); true }
               Key.MediaNext -> { goNext(); true }
+              Key.Menu -> { panel = true; true }
+              Key.ChannelUp -> { if (item.isLive) zapChannel(state, item.key, -1); true }
+              Key.ChannelDown -> { if (item.isLive) zapChannel(state, item.key, 1); true }
               else ->
                   if (!overlay) {
                     when (ev.key) {
                       Key.DirectionLeft -> { if (!item.isLive) e?.let { it.seekTo(it.positionMs - SEEK_MS) }; wake(); true }
                       Key.DirectionRight -> { if (!item.isLive) e?.let { it.seekTo(it.positionMs + SEEK_MS) }; wake(); true }
+                      // Direct : ↑/↓ change de chaîne, contrôles masqués
+                      Key.DirectionUp -> { if (item.isLive) zapChannel(state, item.key, -1) else wake(); true }
+                      Key.DirectionDown -> { if (item.isLive) zapChannel(state, item.key, 1) else wake(); true }
                       else -> { wake(); true } // toute autre touche affiche les contrôles
                     }
                   } else {
