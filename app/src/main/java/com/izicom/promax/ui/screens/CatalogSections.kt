@@ -178,8 +178,11 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(tabs) { c -> Chip(splitLang(c).second, c.id == tabId, { tab = c.id }) } }
 
     if (serie) {
-      val list = state.repo.catalog.series.filter { it.categoryId == tabId }
-      if (list.isEmpty()) EmptyVod(state, title)
+      val cached = state.repo.catalog.series.filter { it.categoryId == tabId }
+      var fetched by remember(tabId) { mutableStateOf<List<com.izicom.promax.data.model.Series>?>(null) }
+      if (cached.isEmpty() && tabId != null) LaunchedEffect(tabId) { fetched = runCatching { state.repo.source?.series(tabId) }.getOrNull().orEmpty() }
+      val list = cached.ifEmpty { fetched.orEmpty() }
+      if (list.isEmpty()) { if (cached.isEmpty() && fetched == null) LoadingVod() else EmptyVod(state, title) }
       LazyVerticalGrid(
           columns = GridCells.Adaptive(150.dp),
           contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
@@ -187,8 +190,11 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
           verticalArrangement = Arrangement.spacedBy(22.dp),
       ) { items(list) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year, width = 140.dp, height = 200.dp) } }
     } else {
-      val list = state.repo.catalog.movies.filter { it.categoryId == tabId }
-      if (list.isEmpty()) EmptyVod(state, title)
+      val cached = state.repo.catalog.movies.filter { it.categoryId == tabId }
+      var fetched by remember(tabId) { mutableStateOf<List<com.izicom.promax.data.model.Movie>?>(null) }
+      if (cached.isEmpty() && tabId != null) LaunchedEffect(tabId) { fetched = runCatching { state.repo.source?.movies(tabId) }.getOrNull().orEmpty() }
+      val list = cached.ifEmpty { fetched.orEmpty() }
+      if (list.isEmpty()) { if (cached.isEmpty() && fetched == null) LoadingVod() else EmptyVod(state, title) }
       LazyVerticalGrid(
           columns = GridCells.Adaptive(150.dp),
           contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
@@ -197,6 +203,11 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
       ) { items(list) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year, width = 140.dp, height = 200.dp) } }
     }
   }
+}
+
+@Composable
+private fun LoadingVod() {
+  Text("Chargement…", style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
 }
 
 /** Liste vide : on affiche directement ce que le serveur a répondu (à envoyer en capture). */

@@ -14,7 +14,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -123,6 +126,7 @@ class ProMaxSource : CatalogSource {
         list
       }
 
+  private val gate = Semaphore(4)
   private val pageCache = java.util.concurrent.ConcurrentHashMap<String, List<JsonObject>>()
   var lastRaw: String = "" // dernière réponse brute (écran Diagnostic)
     private set
@@ -135,7 +139,13 @@ class ProMaxSource : CatalogSource {
   /** Une page d'un onglet ; accepte {"data":[…]} ou {"data":{"data":[…]}} ou une liste directe. */
   private suspend fun page(route: String, p: Int): List<JsonObject> {
     pageCache["$route#$p"]?.let { return it }
-    val r = ProMaxApi.get(pageUrl(route, p))
+    // Le serveur refuse les rafales : 4 requêtes à la fois maximum, et 2 nouvelles tentatives si besoin.
+    var r: ProMaxApi.Result<JsonElement> = ProMaxApi.Result.Error("")
+    for (attempt in 0..2) {
+      r = gate.withPermit { ProMaxApi.get(pageUrl(route, p)) }
+      if (r is ProMaxApi.Result.Ok) break
+      delay(700L * (attempt + 1))
+    }
     val v = (r as? ProMaxApi.Result.Ok)?.value
     if (p == 1) lastRaw = (v?.toString() ?: (r as? ProMaxApi.Result.Error)?.message.orEmpty()).take(600)
     val arr = when (v) {
@@ -147,8 +157,8 @@ class ProMaxSource : CatalogSource {
   }
 
   /** Lit les [pagesPerTab] premières pages d'un onglet. */
-  private suspend fun pages(route: String): List<JsonObject> = coroutineScope {
-    (1..pagesPerTab).map { p -> async { page(route, p) } }.awaitAll().flatten()
+  private suspend fun pages(route: String, n: Int = pagesPerTab): List<JsonObject> = coroutineScope {
+    (1..n).map { p -> async { page(route, p) } }.awaitAll().flatten()
   }
 
   /** Série ou film ? D'après le contenu de la 1re page (champ id_serie), sinon d'après le type annoncé. */
@@ -180,7 +190,7 @@ class ProMaxSource : CatalogSource {
     val routes = if (categoryId != null) listOf(categoryId) else tabsOf(false).map { it.route }
     routes.map { route ->
       async {
-        pages(route).filterNot { it.containsKey("id_serie") }.map { o ->
+        pages(route, if (categoryId != null) pagesPerTab else 1).filterNot { it.containsKey("id_serie") }.map { o ->
           Movie(
               id = o.strOrNull("id") ?: o.str("id_movie"),
               title = o.str("name"),
@@ -199,7 +209,7 @@ class ProMaxSource : CatalogSource {
     val routes = if (categoryId != null) listOf(categoryId) else tabsOf(true).map { it.route }
     routes.map { route ->
       async {
-        pages(route).map { o ->
+        pages(route, if (categoryId != null) pagesPerTab else 1).map { o ->
           Series(
               id = o.strOrNull("id_serie") ?: o.strOrNull("id") ?: o.str("name"),
               title = o.str("name"),
