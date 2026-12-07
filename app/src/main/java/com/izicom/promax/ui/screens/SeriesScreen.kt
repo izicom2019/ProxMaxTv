@@ -133,7 +133,7 @@ fun SeriesScreen(state: AppState, series: Series) {
         )
         val favKey = "series:${series.id}"
         PmButton(if (favKey in favorites) "✓ Ma liste" else "+ Ma liste", onClick = {
-          scope.launch { state.repo.store.toggleFavorite(profileId, favKey) }
+          scope.launch { state.repo.store.toggleFavoriteSeries(profileId, series) }
         })
       }
     }

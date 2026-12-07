@@ -178,7 +178,9 @@ private fun HomeSection(state: AppState) {
           val favKey = hero?.let { "series:${it.id}" } ?: heroMovie?.let { "movie:${it.id}" }
           if (favKey != null) {
             PillButton(if (favKey in favorites) "Dans ma liste" else "Ma liste", icon = PmIcons.Plus, onClick = {
-              scope.launch { state.repo.store.toggleFavorite(profileId, favKey) }
+              scope.launch {
+                hero?.let { state.repo.store.toggleFavoriteSeries(profileId, it) } ?: heroMovie?.let { state.repo.store.toggleFavoriteMovie(profileId, it) }
+              }
             })
           }
         }
@@ -241,9 +243,18 @@ private fun HomeSection(state: AppState) {
 private fun MyListSection(state: AppState) {
   val profileId = state.profile?.id ?: "p1"
   val favorites by state.repo.store.favorites(profileId).collectAsState(initial = emptySet())
+  val meta by state.repo.store.favMeta(profileId).collectAsState(initial = emptyMap())
   val cat = state.repo.catalog
-  val favSeries = cat.series.filter { "series:${it.id}" in favorites }
-  val favMovies = cat.movies.filter { "movie:${it.id}" in favorites }
+  // Fiche enregistrée à l'ajout, sinon titre chargé en mémoire (anciens favoris)
+  val favSeries = favorites.filter { it.startsWith("series:") }.mapNotNull { k ->
+    meta[k]?.let { runCatching { com.izicom.promax.data.remote.Http.json.decodeFromString(com.izicom.promax.data.model.Series.serializer(), it) }.getOrNull() }
+        ?: cat.series.firstOrNull { "series:${it.id}" == k }
+  }.distinctBy { it.id }
+  val favMovies = favorites.filter { it.startsWith("movie:") }.mapNotNull { k ->
+    meta[k]?.let { runCatching { com.izicom.promax.data.remote.Http.json.decodeFromString(com.izicom.promax.data.model.Movie.serializer(), it) }.getOrNull() }
+        ?: cat.movies.firstOrNull { "movie:${it.id}" == k }
+  }.distinctBy { it.id }
+  val missing = favorites.count { it.startsWith("series:") || it.startsWith("movie:") } - favSeries.size - favMovies.size
   Backdrop(null, fallback = 5, scrim = Scrim.HEAVY)
   Column(Modifier.fillMaxSize().padding(start = 52.dp, top = 96.dp, end = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -253,9 +264,10 @@ private fun MyListSection(state: AppState) {
     if (favSeries.isEmpty() && favMovies.isEmpty()) {
       Text("Votre liste est vide. Ajoutez des films et des séries avec le bouton « Ma liste ».", color = Pm.Soft)
     }
+    if (missing > 0) Text("$missing titre(s) ajouté(s) avant la mise à jour : rouvrez leur fiche et remettez-les dans Ma liste.", color = Pm.Muted)
     LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)) {
-      items(favSeries) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = "Série", progress = state.watched("series:${s.id}"), width = 140.dp, height = 206.dp) }
-      items(favMovies) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = "Film", progress = state.watched("movie:${m.id}"), width = 140.dp, height = 206.dp) }
+      items(favSeries, key = { "s:" + it.id }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = "Série", progress = state.watched("series:${s.id}"), width = 140.dp, height = 206.dp) }
+      items(favMovies, key = { "m:" + it.id }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = "Film", progress = state.watched("movie:${m.id}"), width = 140.dp, height = 206.dp) }
     }
   }
 }

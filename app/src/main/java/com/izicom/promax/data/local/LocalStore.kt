@@ -86,6 +86,29 @@ class LocalStore(private val context: Context) {
   suspend fun toggleFavorite(profile: String, key: String) =
       update(K.favorites(profile), favSet, emptySet()) { if (key in it) it - key else it + key }
 
+  /**
+   * Ma liste : fiche minimale (titre, affiche, année, catégorie) enregistrée à l'ajout,
+   * pour afficher la liste sans dépendre des titres chargés en mémoire.
+   */
+  private val metaMap = kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())
+  private fun metaKey(profile: String) = stringPreferencesKey("fav_meta_$profile")
+  fun favMeta(profile: String): Flow<Map<String, String>> =
+      context.store.data.map { read(it, metaKey(profile), metaMap, emptyMap()) }
+
+  suspend fun toggleFavoriteMovie(profile: String, m: com.izicom.promax.data.model.Movie) {
+    val key = "movie:${m.id}"
+    val adding = key !in read(context.store.data.first(), K.favorites(profile), favSet, emptySet())
+    toggleFavorite(profile, key)
+    update(metaKey(profile), metaMap, emptyMap()) { if (adding) it + (key to Http.json.encodeToString(com.izicom.promax.data.model.Movie.serializer(), m)) else it - key }
+  }
+
+  suspend fun toggleFavoriteSeries(profile: String, x: com.izicom.promax.data.model.Series) {
+    val key = "series:${x.id}"
+    val adding = key !in read(context.store.data.first(), K.favorites(profile), favSet, emptySet())
+    toggleFavorite(profile, key)
+    update(metaKey(profile), metaMap, emptyMap()) { if (adding) it + (key to Http.json.encodeToString(com.izicom.promax.data.model.Series.serializer(), x)) else it - key }
+  }
+
   // --- Réglages lecteur ---
   val engine: Flow<Engine> = context.store.data.map { p ->
     p[K.engine]?.let { runCatching { Engine.valueOf(it) }.getOrNull() } ?: Engine.AUTO

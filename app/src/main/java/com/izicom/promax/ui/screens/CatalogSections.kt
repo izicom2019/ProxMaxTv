@@ -39,6 +39,9 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.heightIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -291,19 +294,28 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
   val grid = cache.grid
   val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-  fun loadMore() {
+  /** Charge [n] pages suivantes en parallèle (n > 1 quand un filtre est actif), ajoutées dans l'ordre. */
+  fun loadMore(n: Int = 1) {
     if (loading || end || tabId == null || src == null) return
     loading = true
     scope.launch {
       try {
-        val next = page + 1
-        val got: List<Any> = try {
-          if (serie) src.seriesPage(tabId, next) else src.moviesPage(tabId, next)
-        } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { emptyList() }
-        val known = list.map { key(it) }.toHashSet()
-        // le serveur renvoie parfois deux fois le même titre (dans une page ou d'une page à l'autre)
-        val fresh = got.distinctBy { key(it) }.filter { key(it) !in known }
-        if (fresh.isEmpty()) end = true else { list.addAll(fresh); page = next }
+        val first = page + 1
+        val pages = coroutineScope {
+          (first until first + n).map { p ->
+            async {
+              try { if (serie) src.seriesPage(tabId, p) else src.moviesPage(tabId, p) }
+              catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { emptyList() }
+            }
+          }.awaitAll()
+        }
+        for (got in pages) {
+          val known = list.map { key(it) }.toHashSet()
+          // le serveur renvoie parfois deux fois le même titre (dans une page ou d'une page à l'autre)
+          val fresh = got.distinctBy { key(it) }.filter { key(it) !in known }
+          if (fresh.isEmpty()) { end = true; break }
+          list.addAll(fresh); page++
+        }
       } finally {
         loading = false
       }
@@ -319,9 +331,10 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
       shown.isNotEmpty() && last >= shown.size - 12
     }
   }
-  LaunchedEffect(nearEnd, page) { if (nearEnd) loadMore() }
+  LaunchedEffect(nearEnd, page) { if (nearEnd) loadMore(if (filter.active) 4 else 1) }
 
-  LaunchedEffect(filter, list.size, end, loading) { if (filter.active && shown.size < 30 && !end && !loading) loadMore() }
+  // Filtre actif (ex. une année) : 4 pages à la fois jusqu'à remplir l'écran, la suite en descendant
+  LaunchedEffect(filter, list.size, end, loading) { if (filter.active && shown.size < 24 && !end && !loading) loadMore(4) }
 
   // Années réellement présentes dans les titres chargés, pour le menu Année
   val years = remember(list.size) { list.mapNotNull { yearOf(it) }.filter { it >= 2010 }.distinct().sortedDescending() }

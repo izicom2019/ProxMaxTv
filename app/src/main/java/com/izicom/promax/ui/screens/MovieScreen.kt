@@ -105,7 +105,7 @@ fun MovieScreen(state: AppState, movie: Movie) {
         if (resume != null) PmButton("Depuis le début", onClick = { play(true) })
         PmButton(if (wantTrailer && trailerIds == null) "Recherche…" else "Bande-annonce", onClick = { wantTrailer = true; error = null }, modifier = Modifier.focusRequester(trailerFocus))
         PmButton(if (key in favorites) "✓ Ma liste" else "+ Ma liste", onClick = {
-          scope.launch { state.repo.store.toggleFavorite(profileId, key) }
+          scope.launch { state.repo.store.toggleFavoriteMovie(profileId, full) }
         })
       }
     }
