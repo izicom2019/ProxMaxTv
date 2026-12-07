@@ -80,7 +80,13 @@ fun HomeScreen(state: AppState) {
   val navFocus = remember { androidx.compose.ui.focus.FocusRequester() }
   // Contenu de la rubrique : cible de ▼ depuis le menu (1er élément sélectionnable)
   val contentFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-  LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { navFocus.requestFocus() } }
+  // Menu sélectionné au 1er affichage seulement (au retour d'une fiche, la sélection revient sur la carte ouverte)
+  LaunchedEffect(Unit) {
+    if (!state.navFocusedOnce || state.homeLastKey == null) {
+      state.navFocusedOnce = true
+      kotlinx.coroutines.delay(150); runCatching { navFocus.requestFocus() }
+    }
+  }
   // Retour depuis une rubrique : revient à l'Accueil avant de quitter l'app
   androidx.activity.compose.BackHandler(enabled = section != Section.HOME) {
     // Le Guide TV est une sous-page de TV en direct : Retour y revient
@@ -139,9 +145,14 @@ private fun HomeSection(state: AppState) {
   val adultIds = remember(cat) {
     (cat.liveCategories + cat.movieCategories + cat.seriesCategories).filter { state.repo.isAdult(it.name) }.map { it.id }.toSet()
   }
-  val movies = cat.movies.filterNot { kids && it.categoryId in adultIds }
-  val series = cat.series.filterNot { kids && it.categoryId in adultIds }
-  val channels = cat.channels.filterNot { kids && it.categoryId in adultIds }
+  val movies = remember(cat, kids) { cat.movies.filterNot { kids && it.categoryId in adultIds } }
+  val series = remember(cat, kids) { cat.series.filterNot { kids && it.categoryId in adultIds } }
+  val channels = remember(cat, kids) { cat.channels.filterNot { kids && it.categoryId in adultIds } }
+  val restore = remember { androidx.compose.ui.focus.FocusRequester() }
+  LaunchedEffect(Unit) {
+    if (state.homeLastKey != null) { kotlinx.coroutines.delay(120); runCatching { restore.requestFocus() } }
+  }
+  fun mark(k: String) = if (k == state.homeLastKey) Modifier.focusRequester(restore) else Modifier
   val hero = series.firstOrNull { !it.poster.isNullOrBlank() } ?: series.firstOrNull()
   val heroMovie = if (hero == null) movies.firstOrNull { !it.poster.isNullOrBlank() } else null
 
@@ -204,7 +215,9 @@ private fun HomeSection(state: AppState) {
       Column {
         SectionTitle("Nouveautés films")
         LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
-          items(movies.take(40)) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year, width = 140.dp, height = 206.dp) }
+          items(movies.take(40).distinctBy { it.id }, key = { "m:" + it.id }) { m ->
+            PosterCard(m.title, m.poster, { state.homeLastKey = "m:" + m.id; state.go(Route.MovieDetail(m)) }, mark("m:" + m.id), subtitle = m.year, width = 140.dp, height = 206.dp)
+          }
         }
       }
     }
@@ -212,7 +225,9 @@ private fun HomeSection(state: AppState) {
       Column {
         SectionTitle("Séries")
         LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
-          items(series.take(40)) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year, width = 140.dp, height = 206.dp) }
+          items(series.take(40).distinctBy { it.id }, key = { "s:" + it.id }) { s ->
+            PosterCard(s.title, s.poster, { state.homeLastKey = "s:" + s.id; state.go(Route.SeriesDetail(s)) }, mark("s:" + s.id), subtitle = s.year, width = 140.dp, height = 206.dp)
+          }
         }
       }
     }

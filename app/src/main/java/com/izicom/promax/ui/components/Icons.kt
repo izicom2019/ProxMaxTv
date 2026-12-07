@@ -44,5 +44,6 @@ object PmIcons {
   val Plus = icon("plus", "M12 5v14M5 12h14")
   val Close = icon("close", "M6 6l12 12M18 6L6 18")
   val Stop = icon("stop", "M7 7h10v10H7z")
+  val Filter = icon("filter", "M4 5h16l-6 7v6l-4 2v-8z")
   val Open = icon("open", "M7 17L17 7", "M9 7h8v8")
 }

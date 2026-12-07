@@ -83,15 +83,24 @@ fun TrailerScreen(state: AppState, ids: List<String>, title: String, year: Strin
       val list = ids.joinToString(",") { "'$it'" }
       val html = """
         <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
-        <body><div id="p"></div>
+        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#w{position:absolute;left:0;top:0;transform-origin:0 0}</style></head>
+        <body><div id="w"><div id="p"></div></div>
+        <script>
+          // Lecteur dimensionné pour 1280×720 pixels réels (YouTube choisit alors le 720p : rapide et net),
+          // puis agrandi pour remplir l'écran
+          var dpr=window.devicePixelRatio||1, W=1280/dpr, H=720/dpr;
+          function fit(){ var s=Math.min(innerWidth/W, innerHeight/H), w=document.getElementById('w');
+            w.style.width=W+'px'; w.style.height=H+'px';
+            w.style.transform='translate('+((innerWidth-W*s)/2)+'px,'+((innerHeight-H*s)/2)+'px) scale('+s+')'; }
+          fit(); window.addEventListener('resize', fit);
+        </script>
         <script>
           var ids=[$list], i=0, player;
           function next(){ i++; if(i<ids.length){ player.loadVideoById(ids[i]); } else { Android.more(); } }
           function addIds(a){ ids=ids.concat(a); if(i<ids.length){ player.loadVideoById(ids[i]); } }
           function onYouTubeIframeAPIReady(){
-            player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube-nocookie.com',
-              playerVars:{autoplay:1,rel:0,modestbranding:1,playsinline:1,controls:1,hl:'fr',cc_lang_pref:'fr'},
+            player=new YT.Player('p',{width:W,height:H,videoId:ids[0],host:'https://www.youtube-nocookie.com',
+              playerVars:{autoplay:1,rel:0,modestbranding:1,playsinline:1,controls:1,hl:'fr',vq:'hd720'},
               events:{onReady:function(e){e.target.playVideo();}, onError:function(){ next(); }}});
           }
         </script>

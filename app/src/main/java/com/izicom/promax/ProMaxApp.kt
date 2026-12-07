@@ -33,5 +33,8 @@ class ProMaxApp : Application(), SingletonImageLoader.Factory {
   override fun newImageLoader(context: PlatformContext): ImageLoader =
       ImageLoader.Builder(context)
           .components { add(OkHttpNetworkFetcherFactory(callFactory = { Http.client })) }
+          // Affiches et logos gardés en cache : défilement plus fluide, moins de rechargements
+          .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, 0.20).build() }
+          .diskCache { coil3.disk.DiskCache.Builder().directory(with(okio.Path.Companion) { context.cacheDir.resolve("images").toOkioPath() }).maxSizeBytes(200L * 1024 * 1024).build() }
           .build()
 }

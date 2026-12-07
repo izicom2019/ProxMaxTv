@@ -83,13 +83,18 @@ private fun splitLang(c: Category): Pair<String, String> {
 @Composable
 fun LiveSection(state: AppState, onGuide: () -> Unit) {
   val kids = state.profile?.kids == true
-  val cats = state.repo.visibleCategories(state.repo.catalog.liveCategories, kids)
-  val allowed = cats.map { it.id }.toSet()
+  val all = state.repo.catalog.channels
+  val cats = remember(state.repo.catalog.liveCategories, state.repo.hidden, state.repo.order, kids) {
+    state.repo.visibleCategories(state.repo.catalog.liveCategories, kids)
+  }
+  val allowed = remember(cats) { cats.map { it.id }.toSet() }
+  // Compteurs calculés une fois (et non à chaque mouvement de la sélection)
+  val counts = remember(all) { all.groupingBy { it.categoryId }.eachCount() }
   var cat by state::liveCat
   // Chaînes favorites du profil (clé « live:<id> » dans les favoris)
   val profileId = state.profile?.id ?: "p1"
   val favorites by state.repo.store.favorites(profileId).collectAsState(initial = emptySet())
-  val favIds = favorites.filter { it.startsWith("live:") }.map { it.removePrefix("live:") }.toSet()
+  val favIds = remember(favorites) { favorites.filter { it.startsWith("live:") }.map { it.removePrefix("live:") }.toSet() }
   val scope = androidx.compose.runtime.rememberCoroutineScope()
   var toast by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2_000); toast = null } }
@@ -105,13 +110,17 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
     movingCat = null
     scope.launch { state.repo.setOrderFor(state.repo.catalog.liveCategories, ids) }
   }
-  val channels = state.repo.catalog.channels.filter {
-    when (cat) {
-      FAV -> it.uid in favIds && it.categoryId in allowed
-      null -> it.categoryId in allowed
-      else -> it.categoryId == cat
+  val channels = remember(all, cat, favIds, allowed) {
+    all.filter {
+      when (cat) {
+        FAV -> it.uid in favIds && it.categoryId in allowed
+        null -> it.categoryId in allowed
+        else -> it.categoryId == cat
+      }
     }
   }
+  val totalVisible = remember(cats, counts) { cats.sumOf { counts[it.id] ?: 0 } }
+  val favCount = remember(all, favIds, allowed) { all.count { it.uid in favIds && it.categoryId in allowed } }
   var focused by state::liveFocused
   val current = focused ?: channels.firstOrNull()
   var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
@@ -128,12 +137,12 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
     Glass(Modifier.width(250.dp).fillMaxHeight(), padding = 10.dp) {
       LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // Total = chaînes des bouquets visibles (bouquets masqués et contrôle parental exclus)
-        if (favIds.isNotEmpty()) item { CatLine("★ Favoris", cat == FAV, state.repo.catalog.channels.count { it.uid in favIds && it.categoryId in allowed }) { cat = FAV } }
-        item { CatLine("Toutes les chaînes", cat == null, state.repo.catalog.channels.count { it.categoryId in allowed }) { cat = null } }
+        if (favIds.isNotEmpty()) item { CatLine("★ Favoris", cat == FAV, favCount) { cat = FAV } }
+        item { CatLine("Toutes les chaînes", cat == null, totalVisible) { cat = null } }
         items(cats, key = { it.id }) { c ->
           val isMoving = movingCat == c.id
           CatLine(
-              c.name, cat == c.id, state.repo.catalog.channels.count { it.categoryId == c.id },
+              c.name, cat == c.id, counts[c.id] ?: 0,
               moving = isMoving,
               // Appui long sur OK : déplacer ce bouquet (OK pose, Retour annule)
               onLongClick = { beforeCats = cats.map { it.id }; movingCat = c.id },
@@ -318,6 +327,18 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
   val years = remember(list.size) { list.mapNotNull { yearOf(it) }.filter { it >= 2010 }.distinct().sortedDescending() }
   FilterBar(filter, years, shown.size, onFilter)
 
+  // Retour de la fiche : sélection remise sur l'affiche ouverte (position de défilement conservée)
+  val restore = remember { androidx.compose.ui.focus.FocusRequester() }
+  LaunchedEffect(tabId) {
+    val k = cache.lastKey ?: return@LaunchedEffect
+    val idx = shown.indexOfFirst { key(it) == k }
+    if (idx >= 0) {
+      if (grid.layoutInfo.visibleItemsInfo.none { it.index == idx }) grid.scrollToItem(idx)
+      kotlinx.coroutines.delay(80)
+      runCatching { restore.requestFocus() }
+    }
+  }
+
   if (list.isEmpty()) { if (!end) LoadingVod() else EmptyVod(state, title); return }
   if (shown.isEmpty()) { Text(if (end) "Aucun titre ne correspond aux filtres." else "Recherche de titres correspondants…", color = Pm.Soft); return }
   LazyVerticalGrid(
@@ -328,9 +349,11 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
       verticalArrangement = Arrangement.spacedBy(22.dp),
   ) {
     items(shown.size, key = { key(shown[it]) }) { i ->
+      val k = key(shown[i])
+      val m = if (k == cache.lastKey) Modifier.focusRequester(restore) else Modifier
       when (val it = shown[i]) {
-        is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { state.go(Route.SeriesDetail(it)) }, subtitle = it.year, width = 140.dp, height = 200.dp)
-        is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { state.go(Route.MovieDetail(it)) }, subtitle = it.year, width = 140.dp, height = 200.dp)
+        is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.SeriesDetail(it)) }, m, subtitle = it.year, width = 140.dp, height = 200.dp)
+        is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.MovieDetail(it)) }, m, subtitle = it.year, width = 140.dp, height = 200.dp)
       }
     }
     if (loading) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { LoadingVod() }
@@ -347,62 +370,76 @@ private val SORTS = listOf("Ordre du serveur", "Plus récents", "Mieux notés", 
 
 private fun yearLabel(y: String) = when (y) { "" -> "Toutes"; "2010s" -> "2010–2019"; "old" -> "Avant 2010"; else -> y }
 
-/** Trois menus déroulants : Année ▾, Note ▾, Tri ▾ (+ Effacer). */
+/**
+ * Ligne de filtres, distincte des onglets : icône entonnoir + « Filtrer », boutons à contour fin.
+ * Chaque bouton ouvre une fenêtre au centre de l'écran avec tous les choix.
+ */
 @Composable
 private fun FilterBar(f: VodFilter, years: List<Int>, count: Int, onChange: (VodFilter) -> Unit) {
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    androidx.tv.material3.Icon(PmIcons.Filter, null, tint = Pm.Muted, modifier = Modifier.size(18.dp))
+    Text("Filtrer", style = MaterialTheme.typography.labelLarge, color = Pm.Muted)
     val yearOptions = listOf("") + years.map { it.toString() } + listOf("2010s", "old")
-    Dropdown(if (f.year.isEmpty()) "Année" else "Année : ${yearLabel(f.year)}", f.year.isNotEmpty(),
+    PickerButton("Année", if (f.year.isEmpty()) null else yearLabel(f.year), "Choisir l'année",
         yearOptions.map { yearLabel(it) }, yearOptions.indexOf(f.year).coerceAtLeast(0)) { onChange(f.copy(year = yearOptions[it])) }
-    Dropdown(if (f.rating == 0) "Note" else "Note : ${f.rating}+", f.rating != 0,
+    PickerButton("Note", if (f.rating == 0) null else "${f.rating}+", "Note minimale",
         RATINGS.map { it.first }, RATINGS.indexOfFirst { it.second == f.rating }.coerceAtLeast(0)) { onChange(f.copy(rating = RATINGS[it].second)) }
-    Dropdown(if (f.sort == 0) "Tri" else "Tri : ${SORTS[f.sort]}", f.sort != 0, SORTS, f.sort) { onChange(f.copy(sort = it)) }
+    PickerButton("Tri", if (f.sort == 0) null else SORTS[f.sort], "Trier par", SORTS, f.sort) { onChange(f.copy(sort = it)) }
     if (f.active || f.sort != 0) {
-      Chip("✕ Effacer", false, { onChange(VodFilter()) })
+      PickerOutline("✕ Effacer", false) { onChange(VodFilter()) }
       Text("$count titres", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
     }
   }
 }
 
-/**
- * Menu déroulant : le bouton ouvre la liste de toutes les options juste en dessous.
- * ▲/▼ pour se déplacer, OK choisit et ferme, Retour ferme sans rien changer.
- */
+/** Bouton à contour fin (style « filtre ») ; rouge quand un choix est actif. */
 @Composable
-private fun Dropdown(label: String, active: Boolean, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+private fun PickerOutline(text: String, active: Boolean, onClick: () -> Unit) {
+  TvBox(
+      onClick = onClick,
+      modifier = Modifier.height(36.dp).border(1.5.dp, if (active) Pm.Red else Color(0x59FFFFFF), RoundedCornerShape(18.dp)),
+      shape = RoundedCornerShape(18.dp),
+      color = if (active) Color(0x26E3262F) else Color.Transparent,
+  ) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = if (active) Pm.RedText else Pm.Soft,
+        modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp))
+  }
+}
+
+/** Bouton de filtre + fenêtre centrée : grille de choix, ◀▶▲▼ pour se déplacer, OK choisit, Retour ferme. */
+@Composable
+private fun PickerButton(label: String, value: String?, title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
   var open by remember { mutableStateOf(false) }
-  Box {
-    Chip("$label ▾", active, { open = true })
-    if (open) {
-      androidx.compose.ui.window.Popup(
-          offset = androidx.compose.ui.unit.IntOffset(0, 120),
-          onDismissRequest = { open = false },
-          properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+  PickerOutline(if (value == null) "$label ▾" else "$label : $value ▾", value != null) { open = true }
+  if (open) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }) {
+      val first = remember { androidx.compose.ui.focus.FocusRequester() }
+      LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { first.requestFocus() } }
+      Column(
+          Modifier.width(560.dp).background(Color(0xF7141418), RoundedCornerShape(22.dp)).padding(24.dp),
+          verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        val first = remember { androidx.compose.ui.focus.FocusRequester() }
-        LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); runCatching { first.requestFocus() } }
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (selected - 2).coerceAtLeast(0))
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.width(240.dp).heightIn(max = 380.dp)
-                .background(Color(0xF7141418), RoundedCornerShape(14.dp)).padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = GridCells.Fixed(if (options.size > 6) 4 else 2),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.heightIn(max = 380.dp),
         ) {
           items(options.size) { i ->
             val sel = i == selected
             TvBox(
                 onClick = { onSelect(i); open = false },
-                modifier = Modifier.fillMaxWidth().height(44.dp).then(if (sel) Modifier.focusRequester(first) else Modifier),
-                color = if (sel) Color(0x24FFFFFF) else Color.Transparent,
-                focusScale = 1.02f,
+                modifier = Modifier.height(48.dp).then(if (sel) Modifier.focusRequester(first) else Modifier),
+                color = if (sel) Pm.Red else Color(0x1FFFFFFF),
+                focusedColor = if (sel) Pm.Red else Pm.Focus,
             ) {
-              Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(options[i], modifier = Modifier.weight(1f), color = if (sel) Pm.RedText else Pm.Text, maxLines = 1)
-                if (sel) Text("✓", color = Pm.RedText)
-              }
+              Text(options[i], style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1,
+                  modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp))
             }
           }
         }
+        Text("OK pour choisir · Retour pour fermer", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
       }
     }
   }

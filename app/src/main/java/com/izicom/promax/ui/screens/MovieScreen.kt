@@ -59,7 +59,7 @@ fun MovieScreen(state: AppState, movie: Movie) {
     val ids = trailerIds
     if (!wantTrailer || ids == null) return@LaunchedEffect
     wantTrailer = false
-    if (ids.isNotEmpty()) state.go(Route.Trailer(ids, full.title, full.year))
+    if (ids.isNotEmpty()) { fromTrailer = true; state.go(Route.Trailer(ids, full.title, full.year)) }
     else {
       // Dernier recours : lien vidéo direct fourni par le serveur
       val url = com.izicom.promax.data.remote.Trailer.directUrl(full.trailer)
@@ -83,7 +83,9 @@ fun MovieScreen(state: AppState, movie: Movie) {
     }
   }
 
-  LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+  val trailerFocus = remember { FocusRequester() }
+  var fromTrailer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(Unit) { runCatching { if (fromTrailer) trailerFocus.requestFocus() else playFocus.requestFocus() } }
 
   Backdrop(full.backdrop ?: movie.poster, fallback = movie.id.hashCode(), scrim = Scrim.LEFT)
   Row(Modifier.fillMaxSize().padding(start = 56.dp, end = 56.dp, top = 56.dp, bottom = 56.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
@@ -99,7 +101,7 @@ fun MovieScreen(state: AppState, movie: Movie) {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PmButton(if (resume != null) "Reprendre" else "Lecture", onClick = { play(false) }, primary = true, modifier = Modifier.focusRequester(playFocus))
         if (resume != null) PmButton("Depuis le début", onClick = { play(true) })
-        PmButton(if (wantTrailer && trailerIds == null) "Recherche…" else "Bande-annonce", onClick = { wantTrailer = true; error = null })
+        PmButton(if (wantTrailer && trailerIds == null) "Recherche…" else "Bande-annonce", onClick = { wantTrailer = true; error = null }, modifier = Modifier.focusRequester(trailerFocus))
         PmButton(if (key in favorites) "✓ Ma liste" else "+ Ma liste", onClick = {
           scope.launch { state.repo.store.toggleFavorite(profileId, key) }
         })

@@ -48,7 +48,13 @@ class AppState(val app: ProMaxApp) {
     var end by mutableStateOf(false)
     var loading by mutableStateOf(false)
     val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
+    /** Dernière affiche ouverte : la sélection y revient au retour de la fiche. */
+    var lastKey: String? = null
   }
+
+  /** Accueil : dernière carte ouverte (même principe). Vrai après la 1re mise au point du menu. */
+  var homeLastKey: String? = null
+  var navFocusedOnce = false
   val vodCache = mutableMapOf<String, VodPage>()
 
   /** Lecteur Musique / Coran partagé (continue en changeant d'onglet). */
