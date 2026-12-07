@@ -105,7 +105,7 @@ fun HomeScreen(state: AppState) {
 
 /** Zapping en plein écran (télécommande ↑/↓ ou CH+/CH−) : chaîne voisine dans la liste. */
 fun zapChannel(state: AppState, currentKey: String, delta: Int) {
-  val list = state.repo.catalog.channels
+  val list = state.repo.visibleChannels()
   if (list.isEmpty()) return
   val i = list.indexOfFirst { "live:${it.id}" == currentKey }
   val c = list[((if (i < 0) 0 else i) + delta).mod(list.size)]

@@ -1,6 +1,8 @@
 package com.izicom.promax.data
 
 import android.annotation.SuppressLint
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.provider.Settings
 import com.izicom.promax.data.local.LocalStore
@@ -37,6 +39,22 @@ class Repository(private val context: Context, val store: LocalStore) {
     private set
   var catalog: Catalog = Catalog()
     private set
+
+  /** Bouquets masqués dans Paramètres (ids de catégories TV / onglets VOD). */
+  var hidden by androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
+    private set
+
+  suspend fun loadHidden() { hidden = store.hiddenBouquets() }
+
+  suspend fun setHidden(id: String, hide: Boolean) {
+    hidden = if (hide) hidden + id else hidden - id
+    store.setHiddenBouquets(hidden)
+  }
+
+  suspend fun showAllBouquets() { hidden = emptySet(); store.setHiddenBouquets(hidden) }
+
+  /** Chaînes affichables : hors bouquets masqués. */
+  fun visibleChannels(): List<Channel> = catalog.channels.filterNot { it.categoryId in hidden }
 
   /** Adresse MAC Ethernet (comme l'app d'origine : /sys/class/net/eth0/address). */
   val macEth: String by lazy { readSys("eth0").orEmpty() }
@@ -100,6 +118,7 @@ class Repository(private val context: Context, val store: LocalStore) {
 
   /** Charge tout le catalogue en parallèle ; [onStep] fait avancer la barre de chargement. */
   suspend fun loadCatalog(onStep: (Float, String) -> Unit) = coroutineScope {
+    runCatching { loadHidden() }
     val src = source ?: return@coroutineScope
     onStep(0.1f, "Chargement des chaînes…")
     val lc = async { src.liveCategories() }
@@ -119,7 +138,7 @@ class Repository(private val context: Context, val store: LocalStore) {
 
   // --- Contrôle parental : un profil Enfants ne voit pas les catégories adultes ---
   fun visibleCategories(list: List<Category>, kids: Boolean): List<Category> =
-      if (!kids) list else list.filterNot { isAdult(it.name) }
+      list.filterNot { it.id in hidden }.let { l -> if (!kids) l else l.filterNot { isAdult(it.name) } }
 
   fun isAdult(name: String): Boolean {
     val n = name.lowercase()

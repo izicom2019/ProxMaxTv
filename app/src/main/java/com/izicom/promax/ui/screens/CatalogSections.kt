@@ -76,7 +76,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   val cats = state.repo.visibleCategories(state.repo.catalog.liveCategories, kids)
   val allowed = cats.map { it.id }.toSet()
   var cat by rememberSaveable { mutableStateOf<String?>(null) }
-  val channels = state.repo.catalog.channels.filter { (cat == null && (!kids || it.categoryId in allowed)) || it.categoryId == cat }
+  val channels = state.repo.catalog.channels.filter { (cat == null && it.categoryId in allowed) || it.categoryId == cat }
   var focused by remember { mutableStateOf<Channel?>(null) }
   val current = focused ?: channels.firstOrNull()
   var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }

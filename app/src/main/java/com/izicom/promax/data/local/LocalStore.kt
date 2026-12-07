@@ -33,6 +33,7 @@ class LocalStore(private val context: Context) {
     val profiles = stringPreferencesKey("profiles")
     val engine = stringPreferencesKey("engine")
     val aspects = stringPreferencesKey("aspects")
+    val hidden = stringPreferencesKey("hidden_bouquets")
     fun progress(profile: String) = stringPreferencesKey("progress_$profile")
     fun favorites(profile: String) = stringPreferencesKey("fav_$profile")
   }
@@ -96,6 +97,10 @@ class LocalStore(private val context: Context) {
           ?.let { runCatching { AspectMode.valueOf(it) }.getOrNull() } ?: AspectMode.AUTO
   suspend fun setAspect(key: String, mode: AspectMode) =
       update(K.aspects, aspectMap, emptyMap()) { it + (key to mode.name) }
+
+  // --- Bouquets masqués (catégories TV et onglets VOD) ---
+  suspend fun hiddenBouquets(): Set<String> = read(context.store.data.first(), K.hidden, favSet, emptySet())
+  suspend fun setHiddenBouquets(ids: Set<String>) = write(K.hidden, favSet, ids)
 
   companion object {
     val DEFAULT_PROFILES = listOf(
