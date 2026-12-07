@@ -217,7 +217,8 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
       val next = page + 1
       val got: List<Any> = runCatching { if (serie) src.seriesPage(tabId, next) else src.moviesPage(tabId, next) }.getOrDefault(emptyList())
       val known = list.map { key(it) }.toHashSet()
-      val fresh = got.filter { key(it) !in known }
+      // le serveur renvoie parfois deux fois le même titre (dans une page ou d'une page à l'autre)
+      val fresh = got.distinctBy { key(it) }.filter { key(it) !in known }
       if (fresh.isEmpty()) end = true else { list.addAll(fresh); page = next }
       loading = false
     }

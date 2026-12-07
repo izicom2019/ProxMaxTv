@@ -163,7 +163,7 @@ private fun HomeSection(state: AppState) {
       Column {
         SectionTitle("Continuer à regarder")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
-          items(resume, key = { it.key }) { r ->
+          items(resume.distinctBy { it.key }, key = { it.key }) { r ->
             LandscapeCard(
                 title = r.title,
                 subtitle = r.subtitle,

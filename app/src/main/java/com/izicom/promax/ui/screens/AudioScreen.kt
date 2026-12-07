@@ -108,7 +108,7 @@ private fun Grid(list: List<AudioItem>?, quran: Boolean, onOpen: (AudioItem) -> 
         contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
-    ) { items(list, key = { it.kind.name + it.id }) { a -> PosterCard(a.name, a.art, { onOpen(a) }, subtitle = a.sub, width = 160.dp, height = 160.dp) } }
+    ) { items(list.distinctBy { it.kind.name + it.id }, key = { it.kind.name + it.id }) { a -> PosterCard(a.name, a.art, { onOpen(a) }, subtitle = a.sub, width = 160.dp, height = 160.dp) } }
   }
 }
 
@@ -138,7 +138,7 @@ private fun Tracks(state: AppState, quran: Boolean, item: AudioItem) {
         list == null -> Text("Chargement…", color = Pm.Soft, modifier = Modifier.padding(12.dp))
         list.isEmpty() -> Empty()
         else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          itemsIndexed(list, key = { _, t -> t.id }) { i, t ->
+          itemsIndexed(list, key = { i, t -> "$i:${t.id}" }) { i, t ->
             TvBox(onClick = { play(state, list, i) }, modifier = Modifier.fillMaxWidth().height(56.dp), color = Color.Transparent, focusScale = 1.02f) {
               Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("${i + 1}", color = Pm.Muted, modifier = Modifier.width(30.dp))

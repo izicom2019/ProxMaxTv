@@ -84,7 +84,7 @@ fun BouquetsPanel(state: AppState, onClose: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      items(list, key = { it.id }) { c ->
+      items(list.distinctBy { it.id }, key = { it.id }) { c ->
         val on = c.id !in hidden
         TvBox(
             onClick = { scope.launch { state.repo.setHidden(c.id, on) } },
