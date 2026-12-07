@@ -38,19 +38,31 @@ object Trailer {
   }
 
   /**
-   * Bande-annonce en français : recherche « titre année bande annonce VF » sur YouTube
-   * et prend la première vidéo. null si rien trouvé (on garde alors celle du serveur).
+   * Bande-annonce en français : recherche YouTube « titre année bande annonce VF »,
+   * puis « titre bande annonce », puis « titre trailer » ; première vidéo trouvée.
    */
   suspend fun frenchId(title: String, year: String?): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    runCatching {
-      val q = java.net.URLEncoder.encode("$title ${year.orEmpty()} bande annonce VF".trim(), "UTF-8")
-      val req = okhttp3.Request.Builder()
-          .url("https://www.youtube.com/results?search_query=$q&hl=fr&gl=FR")
-          .header("Accept-Language", "fr-FR,fr;q=0.9")
-          .header("Cookie", "CONSENT=YES+cb; SOCS=CAI") // évite la page de consentement européenne
-          .build()
-      val html = Http.client.newCall(req).execute().use { it.body.string() }
-      Regex("\"videoId\":\"([A-Za-z0-9_-]{11})\"").find(html)?.groupValues?.get(1)
-    }.getOrNull()
+    val y = year?.take(4).orEmpty()
+    val queries = listOf("$title $y bande annonce VF", "$title bande annonce", "$title $y trailer").map { it.replace(Regex("\\s+"), " ").trim() }
+    for (q in queries) {
+      for (host in listOf("https://www.youtube.com", "https://m.youtube.com")) {
+        search(host, q)?.let { return@withContext it }
+      }
+    }
+    null
   }
+
+  private val ID = Regex("""(?:"videoId":"|/watch\?v=|\\u0026v=)([A-Za-z0-9_-]{11})""")
+
+  private fun search(host: String, q: String): String? = runCatching {
+    val req = okhttp3.Request.Builder()
+        .url("$host/results?search_query=${java.net.URLEncoder.encode(q, "UTF-8")}&hl=fr&gl=FR&persist_hl=1")
+        // Navigateur de bureau : YouTube renvoie alors la page de résultats complète
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+        .header("Accept-Language", "fr-FR,fr;q=0.9")
+        // Consentement cookies déjà donné (sinon page « Avant d'accéder à YouTube » en Europe)
+        .header("Cookie", "CONSENT=YES+cb.20240101-00-p0.fr+FX+000; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmZyIAEaBgiA_LyaBg")
+        .build()
+    Http.client.newCall(req).execute().use { r -> if (!r.isSuccessful) null else ID.find(r.body.string())?.groupValues?.get(1) }
+  }.getOrNull()
 }
