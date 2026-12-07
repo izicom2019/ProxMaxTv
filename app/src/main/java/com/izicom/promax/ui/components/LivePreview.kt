@@ -39,7 +39,7 @@ import kotlinx.coroutines.delay
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun LivePreview(url: String?, modifier: Modifier = Modifier) {
+fun LivePreview(url: String?, modifier: Modifier = Modifier, onStart: () -> Unit = {}) {
   val context = LocalContext.current
   val player = remember {
     ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
@@ -69,6 +69,7 @@ fun LivePreview(url: String?, modifier: Modifier = Modifier) {
     player.setMediaItem(MediaItem.fromUri(url))
     player.prepare()
     player.playWhenReady = true
+    onStart() // ex. mettre la musique en pause
   }
   Box(modifier) {
     AndroidView(

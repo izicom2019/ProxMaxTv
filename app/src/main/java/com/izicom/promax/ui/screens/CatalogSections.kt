@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.heightIn
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -131,7 +133,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
       Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Color(0xFF000000))) {
         if (!current?.logo.isNullOrBlank()) AsyncImage(current?.logo, null, Modifier.align(Alignment.Center).size(160.dp, 110.dp), contentScale = ContentScale.Fit)
         // Aperçu vidéo de la chaîne sélectionnée
-        LivePreview(current?.let { state.repo.source?.liveUrl(it) }, Modifier.fillMaxSize())
+        LivePreview(current?.let { state.repo.source?.liveUrl(it) }, Modifier.fillMaxSize(), onStart = { state.audio.pause() })
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { Tag("EN DIRECT", filled = true) }
       }
       Glass(Modifier.fillMaxWidth().weight(1f), padding = 18.dp) {
@@ -189,8 +191,7 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
     }
 
     var filter by rememberSaveable(title) { mutableStateOf(VodFilter()) }
-    FilterBar(filter) { filter = it }
-    PagedGrid(state, tabId, title, serie, filter)
+    PagedGrid(state, tabId, title, serie, filter) { filter = it }
   }
 }
 
@@ -199,7 +200,7 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
  * quand on arrive près du bas (télécommande ou défilement), jusqu'à une page vide.
  */
 @Composable
-private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boolean, filter: VodFilter) {
+private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boolean, filter: VodFilter, onFilter: (VodFilter) -> Unit) {
   val src = state.repo.source
   val cache = remember(tabId) { state.vodCache.getOrPut("${if (serie) "s" else "m"}:$tabId") { AppState.VodPage() } }
   val list = cache.items
@@ -241,6 +242,10 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
 
   LaunchedEffect(filter, list.size, end, loading) { if (filter.active && shown.size < 30 && !end && !loading) loadMore() }
 
+  // Années réellement présentes dans les titres chargés, pour le menu Année
+  val years = remember(list.size) { list.mapNotNull { yearOf(it) }.filter { it >= 2010 }.distinct().sortedDescending() }
+  FilterBar(filter, years, shown.size, onFilter)
+
   if (list.isEmpty()) { if (!end) LoadingVod() else EmptyVod(state, title); return }
   if (shown.isEmpty()) { Text(if (end) "Aucun titre ne correspond aux filtres." else "Recherche de titres correspondants…", color = Pm.Soft); return }
   LazyVerticalGrid(
@@ -260,29 +265,75 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
   }
 }
 
-/** Filtres Films/Séries. */
-data class VodFilter(val year: Int = 0, val rating: Int = 0, val sort: Int = 0) : java.io.Serializable {
-  val active get() = year != 0 || rating != 0
+/** Filtres Films/Séries. year : "" = toutes, "2025" = une année, "2010s", "old" (avant 2010). */
+data class VodFilter(val year: String = "", val rating: Int = 0, val sort: Int = 0) : java.io.Serializable {
+  val active get() = year.isNotEmpty() || rating != 0
 }
 
-private val YEARS = listOf("Toutes années", "2026", "2025", "2024", "2020–2023", "2010–2019", "Avant 2010")
-private val RATINGS = listOf("Toutes notes", "7+", "8+")
+private val RATINGS = listOf("Toutes" to 0, "6+" to 6, "7+" to 7, "8+" to 8)
 private val SORTS = listOf("Ordre du serveur", "Plus récents", "Mieux notés", "A → Z")
 
+private fun yearLabel(y: String) = when (y) { "" -> "Toutes"; "2010s" -> "2010–2019"; "old" -> "Avant 2010"; else -> y }
+
+/** Trois menus déroulants : Année ▾, Note ▾, Tri ▾ (+ Effacer). */
 @Composable
-private fun FilterBar(f: VodFilter, onChange: (VodFilter) -> Unit) {
-  LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(end = 24.dp)) {
-    item { FilterChip("Année", YEARS, f.year) { onChange(f.copy(year = it)) } }
-    item { FilterChip("Note", RATINGS, f.rating) { onChange(f.copy(rating = it)) } }
-    item { FilterChip("Tri", SORTS, f.sort) { onChange(f.copy(sort = it)) } }
-    if (f.active || f.sort != 0) item { Chip("✕ Effacer", false, { onChange(VodFilter()) }) }
+private fun FilterBar(f: VodFilter, years: List<Int>, count: Int, onChange: (VodFilter) -> Unit) {
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val yearOptions = listOf("") + years.map { it.toString() } + listOf("2010s", "old")
+    Dropdown(if (f.year.isEmpty()) "Année" else "Année : ${yearLabel(f.year)}", f.year.isNotEmpty(),
+        yearOptions.map { yearLabel(it) }, yearOptions.indexOf(f.year).coerceAtLeast(0)) { onChange(f.copy(year = yearOptions[it])) }
+    Dropdown(if (f.rating == 0) "Note" else "Note : ${f.rating}+", f.rating != 0,
+        RATINGS.map { it.first }, RATINGS.indexOfFirst { it.second == f.rating }.coerceAtLeast(0)) { onChange(f.copy(rating = RATINGS[it].second)) }
+    Dropdown(if (f.sort == 0) "Tri" else "Tri : ${SORTS[f.sort]}", f.sort != 0, SORTS, f.sort) { onChange(f.copy(sort = it)) }
+    if (f.active || f.sort != 0) {
+      Chip("✕ Effacer", false, { onChange(VodFilter()) })
+      Text("$count titres", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
+    }
   }
 }
 
-/** Puce qui passe à l'option suivante à chaque appui (simple à la télécommande). */
+/**
+ * Menu déroulant : le bouton ouvre la liste de toutes les options juste en dessous.
+ * ▲/▼ pour se déplacer, OK choisit et ferme, Retour ferme sans rien changer.
+ */
 @Composable
-private fun FilterChip(label: String, options: List<String>, sel: Int, onSel: (Int) -> Unit) {
-  Chip(if (sel == 0) "$label ▾" else "$label : ${options[sel]}", sel != 0, { onSel((sel + 1) % options.size) })
+private fun Dropdown(label: String, active: Boolean, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+  var open by remember { mutableStateOf(false) }
+  Box {
+    Chip("$label ▾", active, { open = true })
+    if (open) {
+      androidx.compose.ui.window.Popup(
+          offset = androidx.compose.ui.unit.IntOffset(0, 120),
+          onDismissRequest = { open = false },
+          properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+      ) {
+        val first = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); runCatching { first.requestFocus() } }
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (selected - 2).coerceAtLeast(0))
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.width(240.dp).heightIn(max = 380.dp)
+                .background(Color(0xF7141418), RoundedCornerShape(14.dp)).padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          items(options.size) { i ->
+            val sel = i == selected
+            TvBox(
+                onClick = { onSelect(i); open = false },
+                modifier = Modifier.fillMaxWidth().height(44.dp).then(if (sel) Modifier.focusRequester(first) else Modifier),
+                color = if (sel) Color(0x24FFFFFF) else Color.Transparent,
+                focusScale = 1.02f,
+            ) {
+              Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(options[i], modifier = Modifier.weight(1f), color = if (sel) Pm.RedText else Pm.Text, maxLines = 1)
+                if (sel) Text("✓", color = Pm.RedText)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 private fun yearOf(o: Any): Int? = when (o) {
@@ -307,16 +358,13 @@ private fun applyFilter(list: List<Any>, f: VodFilter): List<Any> {
   var l = list.filter { o ->
     val y = yearOf(o)
     val yearOk = when (f.year) {
-      0 -> true
-      1 -> y == 2026
-      2 -> y == 2025
-      3 -> y == 2024
-      4 -> y != null && y in 2020..2023
-      5 -> y != null && y in 2010..2019
-      else -> y != null && y < 2010
+      "" -> true
+      "2010s" -> y != null && y in 2010..2019
+      "old" -> y != null && y < 2010
+      else -> y?.toString() == f.year
     }
     val r = rateOf(o)
-    val rateOk = when (f.rating) { 0 -> true; 1 -> r != null && r >= 7; else -> r != null && r >= 8 }
+    val rateOk = f.rating == 0 || (r != null && r >= f.rating)
     yearOk && rateOk
   }
   l = when (f.sort) {

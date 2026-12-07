@@ -38,23 +38,33 @@ object Trailer {
   }
 
   /**
-   * Bande-annonce en français : recherche YouTube « titre année bande annonce VF »,
-   * puis « titre bande annonce », puis « titre trailer » ; première vidéo trouvée.
+   * Liste ordonnée de vidéos YouTube à essayer, pour toujours afficher une bande-annonce :
+   * 1) françaises (VF), 2) celle du serveur, 3) anglaises, 4) toute vidéo trouvée.
+   * Le lecteur passe à la suivante si une vidéo refuse d'être lue hors de YouTube.
    */
-  suspend fun frenchId(title: String, year: String?): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+  suspend fun candidates(title: String, year: String?, serverRaw: String?): List<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     val y = year?.take(4).orEmpty()
-    val queries = listOf("$title $y bande annonce VF", "$title bande annonce", "$title $y trailer").map { it.replace(Regex("\\s+"), " ").trim() }
-    for (q in queries) {
-      for (host in listOf("https://www.youtube.com", "https://m.youtube.com")) {
-        search(host, q)?.let { return@withContext it }
-      }
-    }
-    null
+    fun q(s: String) = s.replace(Regex("\\s+"), " ").trim()
+    val out = LinkedHashSet<String>()
+    out += searchAll(q("$title $y bande annonce VF")).take(3)
+    if (out.isEmpty()) out += searchAll(q("$title bande annonce")).take(3)
+    youtubeId(serverRaw)?.let { out += it }
+    out += searchAll(q("$title $y official trailer")).take(3)
+    if (out.isEmpty()) out += searchAll(q("$title trailer")).take(3)
+    out.toList()
   }
 
   private val ID = Regex("""(?:"videoId":"|/watch\?v=|\\u0026v=)([A-Za-z0-9_-]{11})""")
 
-  private fun search(host: String, q: String): String? = runCatching {
+  private fun searchAll(q: String): List<String> {
+    for (host in listOf("https://www.youtube.com", "https://m.youtube.com")) {
+      val ids = search(host, q)
+      if (ids.isNotEmpty()) return ids
+    }
+    return emptyList()
+  }
+
+  private fun search(host: String, q: String): List<String> = runCatching {
     val req = okhttp3.Request.Builder()
         .url("$host/results?search_query=${java.net.URLEncoder.encode(q, "UTF-8")}&hl=fr&gl=FR&persist_hl=1")
         // Navigateur de bureau : YouTube renvoie alors la page de résultats complète
@@ -63,6 +73,8 @@ object Trailer {
         // Consentement cookies déjà donné (sinon page « Avant d'accéder à YouTube » en Europe)
         .header("Cookie", "CONSENT=YES+cb.20240101-00-p0.fr+FX+000; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmZyIAEaBgiA_LyaBg")
         .build()
-    Http.client.newCall(req).execute().use { r -> if (!r.isSuccessful) null else ID.find(r.body.string())?.groupValues?.get(1) }
-  }.getOrNull()
+    Http.client.newCall(req).execute().use { r ->
+      if (!r.isSuccessful) emptyList() else ID.findAll(r.body.string()).map { it.groupValues[1] }.distinct().take(6).toList()
+    }
+  }.getOrDefault(emptyList())
 }

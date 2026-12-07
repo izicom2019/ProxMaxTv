@@ -19,6 +19,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -37,18 +43,23 @@ import kotlinx.coroutines.delay
  * Appui sur la pochette / le titre : retour à l'album en cours.
  */
 @Composable
-fun MiniPlayer(state: AppState) {
+fun MiniPlayer(state: AppState, focus: androidx.compose.ui.focus.FocusRequester) {
   val audio = state.audio
   val t = audio.current ?: return
   LaunchedEffect(Unit) { while (true) { audio.tick(); delay(500) } }
   Box(Modifier.fillMaxSize()) {
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
     Row(
-        Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 22.dp).width(560.dp).height(84.dp)
+        Modifier.onPreviewKeyEvent { e ->
+              // ▲ depuis le mini-lecteur : retour dans la page
+              if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Up); true } else false
+            }
+            .align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 22.dp).width(560.dp).height(84.dp)
             .clip(RoundedCornerShape(18.dp)).background(Color(0xF2141418)).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      TvBox(onClick = { state.openNowPlaying() }, modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), color = Color.Transparent, focusScale = 1.02f) {
+      TvBox(onClick = { state.openNowPlaying() }, modifier = Modifier.weight(1f).focusRequester(focus).fillMaxHeight().padding(vertical = 8.dp), color = Color.Transparent, focusScale = 1.02f) {
         Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(Pm.Surface)) {
             if (!t.art.isNullOrBlank()) AsyncImage(t.art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

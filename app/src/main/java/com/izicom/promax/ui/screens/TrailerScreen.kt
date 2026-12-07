@@ -3,6 +3,7 @@ package com.izicom.promax.ui.screens
 import android.annotation.SuppressLint
 import android.graphics.Color as AColor
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -12,22 +13,34 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.tv.material3.Text
 import com.izicom.promax.ui.AppState
+import com.izicom.promax.ui.theme.Pm
 
 /**
- * Bande-annonce YouTube lue DANS l'application (lecteur YouTube intégré),
- * sans navigateur ni app externe. Retour = fermer.
+ * Bande-annonce YouTube lue DANS l'application, sans navigateur externe.
+ * Reçoit une liste de vidéos (VF d'abord, puis serveur, puis VO) : si YouTube refuse
+ * une vidéo hors de son site (erreurs 101/150/153…), on passe automatiquement à la suivante.
+ * Retour = fermer.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun TrailerScreen(state: AppState, youtubeId: String) {
+fun TrailerScreen(state: AppState, ids: List<String>) {
   BackHandler { state.back() }
+  // Une bande-annonce démarre : la musique se met en pause
+  LaunchedEffect(Unit) { state.audio.pause() }
   val context = LocalContext.current
+  var failed by remember { mutableStateOf(false) }
   val web = remember {
     WebView(context).apply {
       layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -36,6 +49,12 @@ fun TrailerScreen(state: AppState, youtubeId: String) {
       settings.domStorageEnabled = true
       settings.mediaPlaybackRequiresUserGesture = false
       webChromeClient = WebChromeClient()
+      webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) = false
+      }
+      addJavascriptInterface(object {
+        @JavascriptInterface fun fail() { post { failed = true } }
+      }, "Android")
       // Retour géré ici une seule fois (sinon la vue web le relaie aussi à l'activité)
       setOnKeyListener { _, keyCode, event ->
         if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
@@ -43,15 +62,22 @@ fun TrailerScreen(state: AppState, youtubeId: String) {
           true
         } else false
       }
-      // Tous les liens restent dans la vue : jamais de navigateur externe
-      webViewClient = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) = false
-      }
+      val list = ids.joinToString(",") { "'$it'" }
       val html = """
         <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style></head>
-        <body><iframe src="https://www.youtube-nocookie.com/embed/$youtubeId?autoplay=1&rel=0&modestbranding=1&playsinline=1&controls=1&hl=fr&cc_lang_pref=fr"
-        allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></body></html>
+        <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
+        <body><div id="p"></div>
+        <script>
+          var ids=[$list], i=0, player;
+          function next(){ i++; if(i<ids.length){ player.loadVideoById(ids[i]); } else { Android.fail(); } }
+          function onYouTubeIframeAPIReady(){
+            player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube-nocookie.com',
+              playerVars:{autoplay:1,rel:0,modestbranding:1,playsinline:1,controls:1,hl:'fr',cc_lang_pref:'fr'},
+              events:{onReady:function(e){e.target.playVideo();}, onError:function(){ next(); }}});
+          }
+        </script>
+        <script src="https://www.youtube.com/iframe_api"></script>
+        </body></html>
       """.trimIndent()
       // Une origine https est exigée par YouTube pour les lecteurs intégrés
       loadDataWithBaseURL("https://www.youtube-nocookie.com", html, "text/html", "utf-8", null)
@@ -60,5 +86,6 @@ fun TrailerScreen(state: AppState, youtubeId: String) {
   DisposableEffect(Unit) { onDispose { web.stopLoading(); web.loadUrl("about:blank"); web.destroy() } }
   Box(Modifier.fillMaxSize().background(Color.Black)) {
     AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
+    if (failed) Text("Bande-annonce indisponible", color = Pm.Soft, modifier = Modifier.align(Alignment.Center))
   }
 }
