@@ -47,7 +47,9 @@ fun MovieScreen(state: AppState, movie: Movie) {
   val scope = rememberCoroutineScope()
   val playFocus = remember { FocusRequester() }
   val key = "movie:${movie.id}"
-  val resume = progress[key]
+  // Film terminé (≥ 95 %) : on propose « Revoir » depuis le début
+  val resume = progress[key]?.takeIf { it.durationMs <= 0 || it.positionMs.toFloat() / it.durationMs < 0.95f }
+  val finished = progress[key] != null && resume == null
   // Fiche complète (résumé + lien de lecture) demandée au serveur à l'ouverture
   var full by remember(movie.id) { mutableStateOf(movie) }
   var error by remember { mutableStateOf<String?>(null) }
@@ -99,7 +101,7 @@ fun MovieScreen(state: AppState, movie: Movie) {
       full.plot?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Pm.Soft, maxLines = 6) }
       error?.let { Text(it, color = Pm.RedText) }
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PmButton(if (resume != null) "Reprendre" else "Lecture", onClick = { play(false) }, primary = true, modifier = Modifier.focusRequester(playFocus))
+        PmButton(if (resume != null) "Reprendre" else if (finished) "Revoir" else "Lecture", onClick = { play(finished) }, primary = true, modifier = Modifier.focusRequester(playFocus))
         if (resume != null) PmButton("Depuis le début", onClick = { play(true) })
         PmButton(if (wantTrailer && trailerIds == null) "Recherche…" else "Bande-annonce", onClick = { wantTrailer = true; error = null }, modifier = Modifier.focusRequester(trailerFocus))
         PmButton(if (key in favorites) "✓ Ma liste" else "+ Ma liste", onClick = {

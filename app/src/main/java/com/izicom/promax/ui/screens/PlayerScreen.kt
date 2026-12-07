@@ -119,7 +119,7 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
     scope.launch {
       state.repo.store.saveProgress(
           profileId,
-          Progress(item.key, item.title, item.subtitle, item.url, pos, dur, System.currentTimeMillis(), route.poster))
+          Progress(item.key, item.title, item.subtitle, item.url, pos, dur, System.currentTimeMillis(), route.poster, item.group))
     }
   }
 

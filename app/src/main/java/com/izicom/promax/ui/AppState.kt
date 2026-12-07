@@ -54,6 +54,17 @@ class AppState(val app: ProMaxApp) {
 
   /** Accueil : dernière carte ouverte (même principe). Vrai après la 1re mise au point du menu. */
   var homeLastKey: String? = null
+
+  /** Avancement du profil (mis à jour en continu) pour les barres rouges sous les affiches. */
+  var progress by mutableStateOf<Map<String, com.izicom.promax.data.model.Progress>>(emptyMap())
+
+  /** Fraction regardée d'un film ("movie:<id>") ou d'une série ("series:<id>", dernier épisode vu) ; null si rien ou terminé. */
+  fun watched(key: String): Float? {
+    val p = progress[key] ?: progress.values.filter { it.group == key }.maxByOrNull { it.updatedAt } ?: return null
+    if (p.durationMs <= 0) return null
+    val f = p.positionMs.toFloat() / p.durationMs
+    return if (f < 0.02f || (key.startsWith("movie:") && f >= 0.95f)) null else f
+  }
   var navFocusedOnce = false
   val vodCache = mutableMapOf<String, VodPage>()
 

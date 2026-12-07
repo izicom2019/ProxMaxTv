@@ -94,6 +94,8 @@ data class Playable(
     val subtitle: String,
     val url: String,
     val isLive: Boolean = false,
+    /** Regroupement pour la barre d'avancement : "series:<id>" pour un épisode. */
+    val group: String? = null,
 )
 
 @Serializable
@@ -115,6 +117,7 @@ data class Progress(
     val durationMs: Long,
     val updatedAt: Long,
     val poster: String? = null,
+    val group: String? = null,
 )
 
 enum class AspectMode(val label: String) {

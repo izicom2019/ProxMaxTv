@@ -70,8 +70,21 @@ fun SearchSection(state: AppState) {
   }
   val q = norm(query)
   val ok = q.length >= 2
-  val movies = if (ok) cat.movies.filter { norm(it.title).contains(q) && !(kids && it.categoryId in adult) }.take(40) else emptyList()
-  val series = if (ok) cat.series.filter { norm(it.title).contains(q) && !(kids && it.categoryId in adult) }.take(40) else emptyList()
+  // Films et séries : recherche sur le serveur (toutes les catégories), 0,5 s après la dernière lettre
+  var remote by remember { mutableStateOf<Pair<List<com.izicom.promax.data.model.Movie>, List<com.izicom.promax.data.model.Series>>?>(null) }
+  var searching by remember { mutableStateOf(false) }
+  LaunchedEffect(q) {
+    remote = null
+    if (!ok) return@LaunchedEffect
+    kotlinx.coroutines.delay(500)
+    searching = true
+    remote = runCatching { state.repo.source?.searchVod(query.trim()) }.getOrNull()
+    searching = false
+  }
+  val movies = if (ok) (remote?.first.orEmpty() + cat.movies.filter { norm(it.title).contains(q) })
+      .filterNot { kids && it.categoryId in adult }.distinctBy { it.title.lowercase() + "|" + it.year }.take(60) else emptyList()
+  val series = if (ok) (remote?.second.orEmpty() + cat.series.filter { norm(it.title).contains(q) })
+      .filterNot { kids && it.categoryId in adult }.distinctBy { it.title.lowercase() + "|" + it.year }.take(60) else emptyList()
   val channels = if (ok) cat.channels.filter { norm(it.name).contains(q) && !(kids && it.categoryId in adult) }.take(30) else emptyList()
 
   LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -103,23 +116,24 @@ fun SearchSection(state: AppState) {
         )
       }
     }
-    if (ok && movies.isEmpty() && series.isEmpty() && channels.isEmpty()) item { Text("Aucun résultat pour « $query ».", color = Pm.Muted) }
-    if (channels.isNotEmpty()) item {
+    if (ok && (searching || remote == null)) item { Text("Recherche…", color = Pm.Muted) }
+    if (ok && !searching && remote != null && movies.isEmpty() && series.isEmpty() && channels.isEmpty()) item { Text("Aucun résultat pour « $query ».", color = Pm.Muted) }
+    if (movies.isNotEmpty()) item {
       Column {
-        SectionTitle("Chaînes")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(channels) { c -> ChannelChip(c) { playChannel(state, c) } } }
+        SectionTitle("Films")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(movies, key = { "m:" + it.id + it.categoryId }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year, progress = state.watched("movie:${m.id}")) } }
       }
     }
     if (series.isNotEmpty()) item {
       Column {
         SectionTitle("Séries")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(series) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }) } }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(series, key = { "s:" + it.id + it.categoryId }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year, progress = state.watched("series:${s.id}")) } }
       }
     }
-    if (movies.isNotEmpty()) item {
+    if (channels.isNotEmpty()) item {
       Column {
-        SectionTitle("Films")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(movies) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }) } }
+        SectionTitle("Chaînes")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(channels, key = { it.uid }) { c -> ChannelChip(c) { playChannel(state, c) } } }
       }
     }
   }

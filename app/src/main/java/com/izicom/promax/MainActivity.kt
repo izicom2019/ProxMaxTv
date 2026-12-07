@@ -54,6 +54,11 @@ class MainActivity : ComponentActivity() {
           owner.lifecycle.addObserver(obs)
           onDispose { owner.lifecycle.removeObserver(obs) }
         }
+        // Avancement du profil courant, pour toutes les affiches
+        LaunchedEffect(state.profile?.id) {
+          val id = state.profile?.id ?: return@LaunchedEffect
+          state.repo.store.progress(id).collect { state.progress = it }
+        }
         val audioOn = state.audio.queue.isNotEmpty()
         val video = state.current is Route.Player || state.current is Route.Trailer
         Box(

@@ -352,8 +352,8 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
       val k = key(shown[i])
       val m = if (k == cache.lastKey) Modifier.focusRequester(restore) else Modifier
       when (val it = shown[i]) {
-        is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.SeriesDetail(it)) }, m, subtitle = it.year, width = 140.dp, height = 200.dp)
-        is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.MovieDetail(it)) }, m, subtitle = it.year, width = 140.dp, height = 200.dp)
+        is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.SeriesDetail(it)) }, m, subtitle = it.year, progress = state.watched("series:${it.id}"), width = 140.dp, height = 200.dp)
+        is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.MovieDetail(it)) }, m, subtitle = it.year, progress = state.watched("movie:${it.id}"), width = 140.dp, height = 200.dp)
       }
     }
     if (loading) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { LoadingVod() }

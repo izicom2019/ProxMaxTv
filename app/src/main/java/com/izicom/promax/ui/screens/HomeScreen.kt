@@ -216,7 +216,7 @@ private fun HomeSection(state: AppState) {
         SectionTitle("Nouveautés films")
         LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(movies.take(40).distinctBy { it.id }, key = { "m:" + it.id }) { m ->
-            PosterCard(m.title, m.poster, { state.homeLastKey = "m:" + m.id; state.go(Route.MovieDetail(m)) }, mark("m:" + m.id), subtitle = m.year, width = 140.dp, height = 206.dp)
+            PosterCard(m.title, m.poster, { state.homeLastKey = "m:" + m.id; state.go(Route.MovieDetail(m)) }, mark("m:" + m.id), subtitle = m.year, progress = state.watched("movie:${m.id}"), width = 140.dp, height = 206.dp)
           }
         }
       }
@@ -226,7 +226,7 @@ private fun HomeSection(state: AppState) {
         SectionTitle("Séries")
         LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(series.take(40).distinctBy { it.id }, key = { "s:" + it.id }) { s ->
-            PosterCard(s.title, s.poster, { state.homeLastKey = "s:" + s.id; state.go(Route.SeriesDetail(s)) }, mark("s:" + s.id), subtitle = s.year, width = 140.dp, height = 206.dp)
+            PosterCard(s.title, s.poster, { state.homeLastKey = "s:" + s.id; state.go(Route.SeriesDetail(s)) }, mark("s:" + s.id), subtitle = s.year, progress = state.watched("series:${s.id}"), width = 140.dp, height = 206.dp)
           }
         }
       }
@@ -252,8 +252,8 @@ private fun MyListSection(state: AppState) {
       Text("Votre liste est vide. Ajoutez des films et des séries avec le bouton « Ma liste ».", color = Pm.Soft)
     }
     LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)) {
-      items(favSeries) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = "Série", width = 140.dp, height = 206.dp) }
-      items(favMovies) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = "Film", width = 140.dp, height = 206.dp) }
+      items(favSeries) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = "Série", progress = state.watched("series:${s.id}"), width = 140.dp, height = 206.dp) }
+      items(favMovies) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = "Film", progress = state.watched("movie:${m.id}"), width = 140.dp, height = 206.dp) }
     }
   }
 }

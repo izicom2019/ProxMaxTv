@@ -21,6 +21,9 @@ interface CatalogSource {
   suspend fun seriesCategories(): List<Category>
   suspend fun series(categoryId: String? = null): List<Series>
   /** Page N d'une catégorie (défilement infini) ; par défaut tout arrive en page 1. */
+  /** Recherche de films et séries ; par défaut dans ce qui est déjà chargé. */
+  suspend fun searchVod(keyword: String): Pair<List<Movie>, List<Series>> = emptyList<Movie>() to emptyList()
+
   suspend fun moviesPage(categoryId: String, page: Int): List<Movie> = if (page == 1) movies(categoryId) else emptyList()
   suspend fun seriesPage(categoryId: String, page: Int): List<Series> = if (page == 1) series(categoryId) else emptyList()
   suspend fun seriesDetails(series: Series): SeriesDetails

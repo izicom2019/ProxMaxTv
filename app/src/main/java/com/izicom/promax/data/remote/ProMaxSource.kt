@@ -229,6 +229,39 @@ class ProMaxSource : CatalogSource {
     }.awaitAll().flatten().distinctBy { it.categoryId + it.id }
   }
 
+  /**
+   * Recherche serveur (paramètre « keyword », comme l'app d'origine) dans toutes les catégories
+   * de films et de séries, en parallèle (6 requêtes à la fois).
+   */
+  override suspend fun searchVod(keyword: String): Pair<List<Movie>, List<Series>> = coroutineScope {
+    val kw = java.net.URLEncoder.encode(keyword, "UTF-8")
+    suspend fun fetch(route: String): List<JsonObject> {
+      val r = gate.withPermit { ProMaxApi.get(pageUrl(route, 1) + "&keyword=$kw") }
+      val v = (r as? ProMaxApi.Result.Ok)?.value ?: return emptyList()
+      val data = (v as? JsonObject)?.get("data")
+      val arr = (data as? JsonArray) ?: ((data as? JsonObject)?.get("data") as? JsonArray) ?: (v as? JsonArray)
+      return arr.orEmpty().mapNotNull { it as? JsonObject }
+    }
+    val movieTabs = tabsOf(false).map { it.route }
+    val serieTabs = tabsOf(true).map { it.route }
+    val m = movieTabs.map { r -> async { r to runCatching { fetch(r) }.getOrDefault(emptyList()) } }
+    val s = serieTabs.map { r -> async { r to runCatching { fetch(r) }.getOrDefault(emptyList()) } }
+    val movies = m.awaitAll().flatMap { (route, list) ->
+      list.filterNot { it.containsKey("id_serie") }.map { o ->
+        Movie(id = o.strOrNull("id") ?: o.str("id_movie"), title = o.str("name"), poster = o.strOrNull("image"),
+            categoryId = route, year = o.strOrNull("year"), rating = o.strOrNull("rate"), variant = route)
+      }
+    }
+    val series = s.awaitAll().flatMap { (route, list) ->
+      list.map { o ->
+        Series(id = o.strOrNull("id_serie") ?: o.strOrNull("id") ?: o.str("name"), title = o.str("name"), poster = o.strOrNull("image"),
+            categoryId = route, year = o.strOrNull("year"), rating = o.strOrNull("rating"), plot = o.strOrNull("description"), variant = route)
+      }
+    }
+    // Même titre dans plusieurs langues : regroupé
+    movies.distinctBy { it.title.lowercase() + "|" + it.year } to series.distinctBy { it.title.lowercase() + "|" + it.year }
+  }
+
   /** Une page de plus (défilement infini). */
   override suspend fun moviesPage(categoryId: String, page: Int): List<Movie> =
       page(categoryId, page).filterNot { it.containsKey("id_serie") }.map { o ->
