@@ -76,7 +76,8 @@ fun HomeScreen(state: AppState) {
   LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { navFocus.requestFocus() } }
   // Retour depuis une rubrique : revient à l'Accueil avant de quitter l'app
   androidx.activity.compose.BackHandler(enabled = section != Section.HOME) {
-    setSection(Section.HOME)
+    // Le Guide TV est une sous-page de TV en direct : Retour y revient
+    setSection(if (section == Section.GUIDE) Section.LIVE else Section.HOME)
     runCatching { navFocus.requestFocus() }
   }
   Box(Modifier.fillMaxSize()) {

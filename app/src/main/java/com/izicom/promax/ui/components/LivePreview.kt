@@ -56,6 +56,9 @@ fun LivePreview(url: String?, modifier: Modifier = Modifier, onStart: () -> Unit
         if (state == Player.STATE_READY) status = null
       }
       override fun onPlayerError(error: PlaybackException) { status = "Aperçu indisponible" }
+      // L'image est là : plus de « Chargement… »
+      override fun onRenderedFirstFrame() { status = null }
+      override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) status = null }
     }
     player.addListener(l)
     onDispose { player.removeListener(l); player.release() }

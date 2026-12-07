@@ -78,9 +78,9 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   val kids = state.profile?.kids == true
   val cats = state.repo.visibleCategories(state.repo.catalog.liveCategories, kids)
   val allowed = cats.map { it.id }.toSet()
-  var cat by rememberSaveable { mutableStateOf<String?>(null) }
+  var cat by state::liveCat
   val channels = state.repo.catalog.channels.filter { (cat == null && it.categoryId in allowed) || it.categoryId == cat }
-  var focused by remember { mutableStateOf<Channel?>(null) }
+  var focused by state::liveFocused
   val current = focused ?: channels.firstOrNull()
   var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
   LaunchedEffect(current?.id) {
@@ -95,7 +95,8 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
     // Catégories
     Glass(Modifier.width(250.dp).fillMaxHeight(), padding = 10.dp) {
       LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        item { CatLine("Toutes les chaînes", cat == null, state.repo.catalog.channels.size) { cat = null } }
+        // Total = chaînes des bouquets visibles (bouquets masqués et contrôle parental exclus)
+        item { CatLine("Toutes les chaînes", cat == null, state.repo.catalog.channels.count { it.categoryId in allowed }) { cat = null } }
         items(cats) { c -> CatLine(c.name, cat == c.id, state.repo.catalog.channels.count { it.categoryId == c.id }) { cat = c.id } }
       }
     }

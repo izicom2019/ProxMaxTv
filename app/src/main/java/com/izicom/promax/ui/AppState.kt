@@ -58,6 +58,9 @@ class AppState(val app: ProMaxApp) {
 
   /** Rubrique affichée sur l'accueil (gardée ici pour que le mini-lecteur puisse y renvoyer). */
   var homeSection by mutableStateOf("HOME")
+  /** TV en direct : bouquet et chaîne sélectionnés, gardés en passant par le Guide TV. */
+  var liveCat by mutableStateOf<String?>(null)
+  var liveFocused by mutableStateOf<com.izicom.promax.data.model.Channel?>(null)
   /** Album / playlist à rouvrir dans Audio ou Coran (appui sur le mini-lecteur). */
   var audioRequest by mutableStateOf<com.izicom.promax.data.remote.AudioItem?>(null)
   /** Vrai quand la page de l'album en cours est affichée (le mini-lecteur se cache alors). */
