@@ -124,8 +124,13 @@ fun <T> TopNav(
     avatar: Int,
     modifier: Modifier = Modifier,
 ) {
+  // Bandeau opaque en dégradé : le contenu qui défile passe dessous sans se mélanger au menu
   Row(
-      modifier.fillMaxWidth().height(80.dp).padding(horizontal = 40.dp),
+      modifier
+          .fillMaxWidth()
+          .height(96.dp)
+          .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Pm.Bg, 0.7f to Pm.Bg.copy(alpha = 0.92f), 1f to Color.Transparent))
+          .padding(start = 40.dp, end = 40.dp, bottom = 16.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {

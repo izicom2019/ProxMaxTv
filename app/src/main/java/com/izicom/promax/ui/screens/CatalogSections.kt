@@ -168,14 +168,18 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
   val tabId = tab?.takeIf { id -> tabs.any { it.id == id } } ?: tabs.firstOrNull()?.id
 
   Backdrop(null, fallback = if (serie) 2 else 6, scrim = Scrim.HEAVY)
-  Column(Modifier.fillMaxSize().padding(start = 52.dp, top = 92.dp, end = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-      Text(title, style = MaterialTheme.typography.headlineMedium)
-      if (langs.size > 1 || langs.firstOrNull()?.isNotBlank() == true) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(langs) { l -> Chip(l.ifBlank { "Tout" }, l == lang, { lang = l }) } }
+  Column(Modifier.fillMaxSize().padding(start = 52.dp, top = 96.dp, end = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Titre seul, puis les langues sur leur propre ligne (plus de chips coupées contre le titre)
+    Text(title, style = MaterialTheme.typography.headlineMedium)
+    if (langs.size > 1 || langs.firstOrNull()?.isNotBlank() == true) {
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(end = 24.dp)) {
+        items(langs) { l -> Chip(l.ifBlank { "Tout" }, l == lang, { lang = l }) }
       }
     }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(tabs) { c -> Chip(splitLang(c).second, c.id == tabId, { tab = c.id }) } }
+    // Sous-onglets seulement s'il y en a plusieurs
+    if (tabs.size > 1) {
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(tabs) { c -> Chip(splitLang(c).second, c.id == tabId, { tab = c.id }) } }
+    }
 
     if (serie) {
       val cached = state.repo.catalog.series.filter { it.categoryId == tabId }
