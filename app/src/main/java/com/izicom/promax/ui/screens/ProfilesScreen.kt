@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.Backdrop
+import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +62,8 @@ fun ProfilesScreen(state: AppState) {
 
   LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
-  Box(Modifier.fillMaxSize().background(Pm.Bg)) {
+  Box(Modifier.fillMaxSize()) {
+    Backdrop(null, fallback = 5, scrim = Scrim.HEAVY)
     Column(
         Modifier.align(Alignment.Center),
         horizontalAlignment = Alignment.CenterHorizontally,

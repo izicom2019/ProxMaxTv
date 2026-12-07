@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.Backdrop
+import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,7 +109,8 @@ fun SeriesScreen(state: AppState, series: Series) {
 
   val resumeIndex = episodes.indexOfFirst { progress.containsKey("ep:${it.id}") }.takeIf { it >= 0 }
 
-  Row(Modifier.fillMaxSize().background(Pm.Bg).padding(48.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+  Backdrop(series.poster, fallback = series.id.hashCode(), scrim = Scrim.LEFT)
+  Row(Modifier.fillMaxSize().padding(start = 52.dp, end = 40.dp, top = 40.dp, bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
     // --- Fiche de la série ---
     Column(Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Box(Modifier.fillMaxWidth().height(214.dp).clip(RoundedCornerShape(18.dp))) {
@@ -136,7 +139,7 @@ fun SeriesScreen(state: AppState, series: Series) {
     }
 
     // --- Saisons + épisodes ---
-    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp)).background(Color(0xB8121216)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(details?.seasons?.keys?.toList().orEmpty()) { _, s ->
           Chip("Saison $s", s == season, { season = s; focusedIndex = 0 })

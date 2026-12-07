@@ -1,0 +1,210 @@
+package com.izicom.promax.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.izicom.promax.R
+import com.izicom.promax.ui.theme.Pm
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Décors intégrés : utilisés quand le serveur ne fournit pas d'image, pour que le fond ne soit jamais vide. */
+val BACKDROPS = listOf(R.drawable.bd_0, R.drawable.bd_1, R.drawable.bd_2, R.drawable.bd_3, R.drawable.bd_4, R.drawable.bd_5, R.drawable.bd_6, R.drawable.bd_7)
+
+enum class Scrim { LEFT, HEAVY, BOTTOM }
+
+/**
+ * Fond plein écran : image (affiche du serveur ou décor intégré) + voiles noirs.
+ * LEFT = texte à gauche lisible ; HEAVY = listes ; BOTTOM = démarrage.
+ */
+@Composable
+fun Backdrop(image: String?, fallback: Int, scrim: Scrim = Scrim.LEFT) {
+  Box(Modifier.fillMaxSize().background(Pm.Bg)) {
+    AsyncImage(
+        model = if (image.isNullOrBlank()) BACKDROPS[fallback.mod(BACKDROPS.size)] else image,
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop,
+    )
+    when (scrim) {
+      Scrim.LEFT -> {
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF507070A), 0.38f to Color(0xC707070A), 0.7f to Color(0x4007070A), 1f to Color(0x7307070A))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.38f to Color.Transparent, 0.75f to Color(0xD907070A), 1f to Pm.Bg)))
+      }
+      Scrim.HEAVY -> Box(Modifier.fillMaxSize().background(Color(0xCC07070A)))
+      Scrim.BOTTOM -> Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x3307070A), 0.5f to Color(0x8C07070A), 1f to Color(0xFA07070A))))
+    }
+    // voile du haut pour le menu
+    Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(0f to Color(0xD907070A), 1f to Color.Transparent)))
+  }
+}
+
+/** Panneau "verre dépoli" (fond sombre translucide, bord léger). */
+@Composable
+fun Glass(modifier: Modifier = Modifier, radius: Dp = 20.dp, padding: Dp = 14.dp, content: @Composable ColumnScope.() -> Unit) {
+  Column(
+      modifier
+          .clip(RoundedCornerShape(radius))
+          .background(Color(0xB8121216))
+          .padding(padding),
+      content = content,
+  )
+}
+
+/** Bouton pilule avec icône (style maquette V2). */
+@Composable
+fun PillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    primary: Boolean = false,
+    height: Dp = 48.dp,
+) {
+  TvBox(
+      onClick = onClick,
+      modifier = modifier.height(height),
+      shape = RoundedCornerShape(height / 2),
+      color = if (primary) Pm.Red else Color(0x26FFFFFF),
+      focusedColor = if (primary) Pm.Red else Color(0x4DFFFFFF),
+      focusScale = 1.06f,
+  ) {
+    Row(Modifier.align(Alignment.Center).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+      Text(text, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+    }
+  }
+}
+
+/** Bouton rond à icône seule. */
+@Composable
+fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 44.dp, primary: Boolean = false) {
+  TvBox(onClick = onClick, modifier = modifier.size(size), shape = CircleShape, color = if (primary) Pm.Red else Color(0x26FFFFFF), focusedColor = if (primary) Pm.Red else Color(0x4DFFFFFF), focusScale = 1.1f) {
+    Icon(icon, label, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(size * 0.46f))
+  }
+}
+
+/** Menu du haut (remplace la barre de gauche). */
+@Composable
+fun <T> TopNav(
+    items: List<T>,
+    label: (T) -> String,
+    current: T?,
+    onSelect: (T) -> Unit,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+    avatar: Int,
+    modifier: Modifier = Modifier,
+) {
+  Row(
+      modifier.fillMaxWidth().height(80.dp).padding(horizontal = 40.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Logo(32.dp)
+    Text("ProMax", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 14.dp))
+    items.forEach { item ->
+      val sel = item == current
+      TvBox(
+          onClick = { onSelect(item) },
+          modifier = Modifier.height(38.dp),
+          shape = RoundedCornerShape(19.dp),
+          color = if (sel) Color(0x29FFFFFF) else Color.Transparent,
+          focusedColor = Color(0x4DFFFFFF),
+          focusScale = 1.05f,
+      ) {
+        Text(
+            label(item),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (sel) Color.White else Pm.Soft,
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 14.dp),
+            maxLines = 1,
+        )
+      }
+    }
+    Box(Modifier.weight(1f))
+    RoundIcon(PmIcons.Search, "Rechercher", onSearch, size = 40.dp)
+    RoundIcon(PmIcons.Settings, "Paramètres", onSettings, size = 40.dp)
+    Text(SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date()), style = MaterialTheme.typography.labelLarge, color = Pm.Soft, modifier = Modifier.padding(horizontal = 6.dp))
+    Avatar(avatar, Modifier.size(38.dp).clip(CircleShape))
+  }
+}
+
+/** Carte paysage (Continuer à regarder, épisodes). */
+@Composable
+fun LandscapeCard(
+    title: String,
+    subtitle: String?,
+    image: String?,
+    fallback: Int,
+    onClick: () -> Unit,
+    progress: Float? = null,
+    width: Dp = 250.dp,
+    modifier: Modifier = Modifier,
+) {
+  Column(modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    TvBox(onClick = onClick, modifier = Modifier.width(width).height(width * 0.56f), shape = RoundedCornerShape(12.dp), color = Pm.Surface) {
+      AsyncImage(if (image.isNullOrBlank()) BACKDROPS[fallback.mod(BACKDROPS.size)] else image, title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+      if (progress != null) {
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x99000000))) {
+          Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(Pm.Red))
+        }
+      }
+    }
+    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = Pm.Muted, maxLines = 1)
+  }
+}
+
+/** Petite étiquette (16+, HD, EN DIRECT…). */
+@Composable
+fun Tag(text: String, filled: Boolean = false) {
+  Text(
+      text,
+      style = MaterialTheme.typography.labelMedium,
+      color = Color.White,
+      modifier =
+          Modifier.clip(RoundedCornerShape(6.dp))
+              .background(if (filled) Pm.Red else Color(0x26FFFFFF))
+              .padding(horizontal = 8.dp, vertical = 3.dp),
+  )
+}
+
+/** Bloc titre de page : "Films", "Séries"… */
+@Composable
+fun PageTitle(text: String, modifier: Modifier = Modifier) {
+  Text(text, style = MaterialTheme.typography.headlineMedium, modifier = modifier.widthIn(min = 0.dp))
+}
+
+@Composable
+fun Overlay(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+  Box(modifier.fillMaxSize().background(Color(0xB307070A)), contentAlignment = Alignment.Center, content = content)
+}

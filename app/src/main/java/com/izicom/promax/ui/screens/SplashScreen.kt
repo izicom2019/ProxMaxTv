@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.Backdrop
+import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +53,7 @@ fun SplashScreen(state: AppState) {
   }
 
   Box(Modifier.fillMaxSize()) {
-    PosterBackdrop(leftHeavy = false)
+    Backdrop(null, fallback = 1, scrim = Scrim.BOTTOM)
     Column(
         Modifier.align(Alignment.Center),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -13,21 +13,21 @@ import androidx.tv.material3.darkColorScheme
 
 /** Palette noir + rouge validée sur la maquette. */
 object Pm {
-  val Bg = Color(0xFF0A0A0A)
-  val Rail = Color(0xFF0F0F10)
-  val Card = Color(0xFF131314)
-  val Surface = Color(0xFF171718)
-  val Raised = Color(0xFF1E1E20)
-  val Focus = Color(0xFF2A2A2D)
-  val Line = Color(0xFF3E3E42)
-  val Text = Color(0xFFF2F4F8)
-  val Soft = Color(0xFFD0D0D4)
+  val Bg = Color(0xFF07070A)
+  val Rail = Color(0xFF0E0E12)
+  val Card = Color(0x14FFFFFF)
+  val Surface = Color(0xD9121216)
+  val Raised = Color(0x24FFFFFF)
+  val Focus = Color(0x40FFFFFF)
+  val Line = Color(0x33FFFFFF)
+  val Text = Color(0xFFF4F4F6)
+  val Soft = Color(0xFFD6D6DA)
   val Muted = Color(0xFFA8A8AE)
   val Faint = Color(0xFF8E8E95)
-  val Red = Color(0xFFD91F2B)
-  val RedText = Color(0xFFFF5A63) // rouge lisible sur fond noir
+  val Red = Color(0xFFE3262F)
+  val RedText = Color(0xFFFF6B72) // rouge lisible sur fond noir
   val Live = Color(0xFFFF4D4D)
-  val Ok = Color(0xFF22C38E)
+  val Ok = Color(0xFF3DDC97)
 }
 
 @Composable
@@ -47,6 +47,7 @@ fun ProMaxTheme(content: @Composable () -> Unit) {
           ),
       typography =
           Typography(
+              displayLarge = TextStyle(fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 54.sp),
               displaySmall = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.Bold),
               headlineMedium = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold),
               titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),

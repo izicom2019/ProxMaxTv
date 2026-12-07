@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.Backdrop
+import com.izicom.promax.ui.components.Scrim
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,7 +113,7 @@ fun ActivationScreen(state: AppState) {
           else -> false
         }
       }) {
-    PosterBackdrop(leftHeavy = true)
+    Backdrop(null, fallback = 0, scrim = Scrim.LEFT)
     Row(Modifier.fillMaxSize()) {
       // --- Colonne gauche : explications + code ---
       Column(

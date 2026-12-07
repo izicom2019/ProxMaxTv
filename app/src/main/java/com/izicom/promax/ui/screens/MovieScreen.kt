@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.Backdrop
+import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +69,8 @@ fun MovieScreen(state: AppState, movie: Movie) {
 
   LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
 
-  Row(Modifier.fillMaxSize().background(Pm.Bg).padding(56.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+  Backdrop(full.backdrop ?: movie.poster, fallback = movie.id.hashCode(), scrim = Scrim.LEFT)
+  Row(Modifier.fillMaxSize().padding(start = 56.dp, end = 56.dp, top = 56.dp, bottom = 56.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
     Box(Modifier.size(280.dp, 414.dp).clip(RoundedCornerShape(18.dp))) {
       Placeholder(movie.title, Modifier.fillMaxSize())
       AsyncImage(movie.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

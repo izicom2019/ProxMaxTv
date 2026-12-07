@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.Backdrop
+import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.verticalScroll
@@ -74,7 +76,8 @@ fun SearchSection(state: AppState) {
 
   LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-  LazyColumn(contentPadding = PaddingValues(start = 40.dp, top = 28.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+  Backdrop(null, fallback = 7, scrim = Scrim.HEAVY)
+  LazyColumn(contentPadding = PaddingValues(start = 52.dp, top = 96.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
     item {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Recherche", style = MaterialTheme.typography.headlineMedium)
@@ -132,8 +135,9 @@ fun SettingsSection(state: AppState) {
   var updateMsg by remember { mutableStateOf<String?>(null) }
   val session = state.repo.session
 
+  Backdrop(null, fallback = 6, scrim = Scrim.HEAVY)
   Column(
-      Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 48.dp, top = 32.dp, bottom = 40.dp, end = 40.dp),
+      Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 52.dp, top = 96.dp, bottom = 40.dp, end = 40.dp),
       verticalArrangement = Arrangement.spacedBy(26.dp),
   ) {
     Text("Paramètres", style = MaterialTheme.typography.headlineMedium)

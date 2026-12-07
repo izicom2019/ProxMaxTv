@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.Backdrop
+import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +55,8 @@ fun GuideSection(state: AppState) {
   val channels = state.repo.catalog.channels.filter { it.categoryId == cat }.take(60)
   var selected by remember { mutableStateOf<Pair<Channel, EpgEntry>?>(null) }
 
-  Column(Modifier.fillMaxSize().padding(start = 40.dp, top = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+  Backdrop(null, fallback = 2, scrim = Scrim.HEAVY)
+  Column(Modifier.fillMaxSize().padding(start = 52.dp, top = 92.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     // Programme sélectionné
     val sel = selected
     Column(Modifier.height(96.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
