@@ -21,7 +21,7 @@ class VlcEngine(private val context: Context, private val listener: EngineListen
   private val libVlc =
       LibVLC(
           context,
-          arrayListOf("--network-caching=1500", "--http-reconnect", "--audio-time-stretch", "--no-stats"))
+          arrayListOf("--network-caching=3000", "--live-caching=3000", "--http-reconnect", "--adaptive-logic=highest".takeIf { com.izicom.promax.player.StreamQuality.current == com.izicom.promax.data.model.Quality.HIGH } ?: "--adaptive-logic=predictive", "--audio-time-stretch", "--no-stats"))
   private val player = MediaPlayer(libVlc)
   private var layout: VLCVideoLayout? = null
   private var pending: Pair<String, Long>? = null

@@ -17,6 +17,11 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import com.izicom.promax.data.model.Quality
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.izicom.promax.data.model.AspectMode
@@ -33,6 +38,35 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
 
   override val name = "ExoPlayer"
 
+  /** Mesure du débit réel, partagée entre lectures (démarre sur la dernière estimation connue). */
+  private val bandwidth = sharedMeter(context)
+
+  /**
+   * Qualité adaptative (mode Auto) : la piste vidéo suit le débit mesuré.
+   * Réglages orientés stabilité : on ne monte en qualité qu'après 12 s de débit confortable,
+   * on garde 30 % de marge, et on redescend vite si le débit chute.
+   */
+  private val selector = DefaultTrackSelector(
+      context,
+      AdaptiveTrackSelection.Factory(
+          /* minDurationForQualityIncreaseMs = */ 12_000,
+          /* maxDurationForQualityDecreaseMs = */ 25_000,
+          /* minDurationToRetainAfterDiscardMs = */ 25_000,
+          /* bandwidthFraction = */ 0.7f,
+      ),
+  ).apply {
+    val b = buildUponParameters()
+        .setAllowVideoNonSeamlessAdaptiveness(true)
+        .setAllowVideoMixedMimeTypeAdaptiveness(true)
+        .setExceedRendererCapabilitiesIfNecessary(false)
+    when (StreamQuality.current) {
+      Quality.AUTO -> Unit
+      Quality.HIGH -> b.setForceHighestSupportedBitrate(true)
+      Quality.SAVER -> b.setMaxVideoSize(1280, 720).setMaxVideoBitrate(3_000_000)
+    }
+    setParameters(b)
+  }
+
   private val player: ExoPlayer =
       ExoPlayer.Builder(
               context,
@@ -40,12 +74,44 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
                   .setEnableDecoderFallback(true)
                   .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON),
           )
-          .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(Http.client)))
+          .setBandwidthMeter(bandwidth)
+          .setTrackSelector(selector)
+          .setMediaSourceFactory(
+              DefaultMediaSourceFactory(OkHttpDataSource.Factory(Http.client))
+                  // Plus de tentatives sur les segments qui échouent (réseau instable)
+                  .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(8)))
           .setLoadControl(
+              // Tampon plus confortable : 20 s mini, 60 s maxi ; reprise après coupure avec 4 s d'avance
               DefaultLoadControl.Builder()
-                  .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
+                  .setBufferDurationsMs(20_000, 60_000, 1_500, 4_000)
+                  .setPrioritizeTimeOverSizeThresholds(true)
                   .build())
           .build()
+
+  /** Reconnexion automatique : coupure réseau ou flux direct décroché → on relance sans rien afficher. */
+  private var url: String? = null
+  private var retries = 0
+  private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+  private fun recoverable(e: PlaybackException) =
+      e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ||
+          e.errorCode in 2000..2999 // erreurs réseau / entrées-sorties
+
+  private fun reconnect() {
+    val u = url ?: return
+    val live = player.isCurrentMediaItemLive || player.duration == C.TIME_UNSET
+    val pos = player.currentPosition
+    retries++
+    handler.postDelayed({
+      if (live) {
+        player.setMediaItem(MediaItem.fromUri(u))
+      } else {
+        player.setMediaItem(MediaItem.fromUri(u), pos)
+      }
+      player.prepare()
+      player.playWhenReady = true
+    }, (1_000L * retries).coerceAtMost(5_000))
+  }
 
   private var view: PlayerView? = null
 
@@ -55,6 +121,7 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
           override fun onIsPlayingChanged(isPlaying: Boolean) = listener.onPlaying(isPlaying)
 
           override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY) retries = 0
             listener.onBuffering(state == Player.STATE_BUFFERING)
             if (state == Player.STATE_ENDED) listener.onEnded()
           }
@@ -62,6 +129,12 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
           override fun onTracksChanged(tracks: Tracks) = listener.onTracksChanged()
 
           override fun onPlayerError(error: PlaybackException) {
+            // Jusqu'à 6 reconnexions silencieuses avant d'afficher une erreur
+            if (recoverable(error) && retries < 6) {
+              listener.onBuffering(true)
+              reconnect()
+              return
+            }
             val decoder = error.errorCode in 3000..4999 // parsing (3xxx) ou décodage (4xxx)
             listener.onError(error.errorCodeName, decoder)
           }
@@ -86,6 +159,8 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
       }
 
   override fun play(url: String, startMs: Long) {
+    this.url = url
+    retries = 0
     player.setMediaItem(MediaItem.fromUri(url), startMs.coerceAtLeast(0))
     player.prepare()
     player.playWhenReady = true
@@ -146,7 +221,15 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
   }
 
   override fun release() {
+    handler.removeCallbacksAndMessages(null)
     view?.player = null
     player.release()
   }
 }
+
+@OptIn(UnstableApi::class)
+private var meter: DefaultBandwidthMeter? = null
+
+@OptIn(UnstableApi::class)
+private fun sharedMeter(context: Context): DefaultBandwidthMeter =
+    meter ?: DefaultBandwidthMeter.Builder(context.applicationContext).build().also { meter = it }

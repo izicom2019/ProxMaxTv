@@ -122,6 +122,13 @@ enum class AspectMode(val label: String) {
   ZOOM("Zoom"),
 }
 
+/** Qualité d'image : Auto = s'adapte au débit pour ne pas couper. */
+enum class Quality(val label: String, val hint: String) {
+  AUTO("Auto", "s'adapte au débit en continu"),
+  HIGH("Maximale", "toujours la meilleure qualité"),
+  SAVER("Économie", "720p max, pour les connexions lentes"),
+}
+
 enum class Engine(val label: String) {
   AUTO("Auto"),
   EXO("ExoPlayer"),

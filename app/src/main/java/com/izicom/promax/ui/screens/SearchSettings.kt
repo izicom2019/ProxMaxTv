@@ -157,6 +157,14 @@ fun SettingsSection(state: AppState) {
       }
     }
 
+    Block("Qualité d'image") {
+      val quality by state.repo.store.quality.collectAsState(initial = com.izicom.promax.data.model.Quality.AUTO)
+      Text("Auto ${com.izicom.promax.data.model.Quality.AUTO.hint} : la qualité baisse si la connexion faiblit, puis remonte, pour éviter les coupures.", color = Pm.Muted)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.izicom.promax.data.model.Quality.entries.forEach { q -> Chip(q.label, q == quality, { scope.launch { state.repo.store.setQuality(q) } }) }
+      }
+    }
+
     Block("Bouquets") {
       val cat = state.repo.catalog
       val total = cat.liveCategories.size + cat.movieCategories.size + cat.seriesCategories.size

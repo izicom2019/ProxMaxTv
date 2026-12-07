@@ -34,6 +34,7 @@ class LocalStore(private val context: Context) {
     val engine = stringPreferencesKey("engine")
     val aspects = stringPreferencesKey("aspects")
     val hidden = stringPreferencesKey("hidden_bouquets")
+    val quality = stringPreferencesKey("quality")
     fun progress(profile: String) = stringPreferencesKey("progress_$profile")
     fun favorites(profile: String) = stringPreferencesKey("fav_$profile")
   }
@@ -97,6 +98,15 @@ class LocalStore(private val context: Context) {
           ?.let { runCatching { AspectMode.valueOf(it) }.getOrNull() } ?: AspectMode.AUTO
   suspend fun setAspect(key: String, mode: AspectMode) =
       update(K.aspects, aspectMap, emptyMap()) { it + (key to mode.name) }
+
+  // --- Qualité d'image ---
+  val quality: Flow<com.izicom.promax.data.model.Quality> = context.store.data.map { p ->
+    p[K.quality]?.let { runCatching { com.izicom.promax.data.model.Quality.valueOf(it) }.getOrNull() } ?: com.izicom.promax.data.model.Quality.AUTO
+  }
+  suspend fun setQuality(q: com.izicom.promax.data.model.Quality) {
+    context.store.edit { it[K.quality] = q.name }
+    com.izicom.promax.player.StreamQuality.current = q
+  }
 
   // --- Bouquets masqués (catégories TV et onglets VOD) ---
   suspend fun hiddenBouquets(): Set<String> = read(context.store.data.first(), K.hidden, favSet, emptySet())

@@ -19,6 +19,7 @@ import com.izicom.promax.data.remote.ProMaxSource
 import com.izicom.promax.data.remote.XtreamSource
 import java.io.File
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.coroutineScope
 
 /** Catalogue complet chargé au démarrage (gardé en mémoire). */
@@ -119,6 +120,7 @@ class Repository(private val context: Context, val store: LocalStore) {
   /** Charge tout le catalogue en parallèle ; [onStep] fait avancer la barre de chargement. */
   suspend fun loadCatalog(onStep: (Float, String) -> Unit) = coroutineScope {
     runCatching { loadHidden() }
+    runCatching { com.izicom.promax.player.StreamQuality.current = store.quality.first() }
     val src = source ?: return@coroutineScope
     onStep(0.1f, "Chargement des chaînes…")
     val lc = async { src.liveCategories() }
