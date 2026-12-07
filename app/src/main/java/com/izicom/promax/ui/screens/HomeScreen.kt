@@ -69,25 +69,20 @@ private val NAV = listOf(Section.HOME, Section.LIVE, Section.MOVIES, Section.SER
 @Composable
 fun HomeScreen(state: AppState) {
   // Rubrique gardée dans AppState : le mini-lecteur peut y renvoyer depuis n'importe quel écran
-  var section: Section by remember(state) {
-    object : kotlin.properties.ReadWriteProperty<Any?, Section> {
-      override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) =
-          runCatching { Section.valueOf(state.homeSection) }.getOrDefault(Section.HOME)
-      override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Section) { state.homeSection = value.name }
-    }
-  }
+  val section = runCatching { Section.valueOf(state.homeSection) }.getOrDefault(Section.HOME)
+  fun setSection(v: Section) { state.homeSection = v.name }
   // Télécommande : le focus démarre sur l'onglet actif du menu
   val navFocus = remember { androidx.compose.ui.focus.FocusRequester() }
   LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { navFocus.requestFocus() } }
   // Retour depuis une rubrique : revient à l'Accueil avant de quitter l'app
   androidx.activity.compose.BackHandler(enabled = section != Section.HOME) {
-    section = Section.HOME
+    setSection(Section.HOME)
     runCatching { navFocus.requestFocus() }
   }
   Box(Modifier.fillMaxSize()) {
     when (section) {
       Section.HOME -> HomeSection(state)
-      Section.LIVE -> LiveSection(state, onGuide = { section = Section.GUIDE })
+      Section.LIVE -> LiveSection(state, onGuide = { setSection(Section.GUIDE) })
       Section.MOVIES -> MoviesSection(state)
       Section.SERIES -> SeriesSection(state)
       Section.AUDIO -> AudioSection(state, quran = false)
@@ -101,9 +96,9 @@ fun HomeScreen(state: AppState) {
         items = NAV,
         label = { it.label },
         current = if (section == Section.GUIDE) Section.LIVE else section,
-        onSelect = { section = it },
-        onSearch = { section = Section.SEARCH },
-        onSettings = { section = Section.SETTINGS },
+        onSelect = { setSection(it) },
+        onSearch = { setSection(Section.SEARCH) },
+        onSettings = { setSection(Section.SETTINGS) },
         avatar = state.profile?.avatar ?: 0,
         currentFocus = navFocus,
     )
