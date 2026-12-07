@@ -56,6 +56,21 @@ class AppState(val app: ProMaxApp) {
 
   val current: Route get() = stack.last()
 
+  /** Rubrique affichée sur l'accueil (gardée ici pour que le mini-lecteur puisse y renvoyer). */
+  var homeSection by mutableStateOf("HOME")
+  /** Album / playlist à rouvrir dans Audio ou Coran (appui sur le mini-lecteur). */
+  var audioRequest by mutableStateOf<com.izicom.promax.data.remote.AudioItem?>(null)
+  /** Vrai quand la page de l'album en cours est affichée (le mini-lecteur se cache alors). */
+  var audioPageVisible by mutableStateOf(false)
+
+  /** Retour à l'accueil, rubrique Audio ou Coran, sur l'album en cours. */
+  fun openNowPlaying() {
+    val a = audio
+    a.origin?.let { audioRequest = it }
+    homeSection = if (a.quran) "QURAN" else "AUDIO"
+    while (stack.size > 1 && stack.last() !is Route.Home) stack.removeAt(stack.lastIndex)
+  }
+
   fun go(r: Route) {
     stack.add(r)
   }

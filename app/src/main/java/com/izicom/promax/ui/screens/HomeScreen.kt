@@ -68,7 +68,14 @@ private val NAV = listOf(Section.HOME, Section.LIVE, Section.MOVIES, Section.SER
 
 @Composable
 fun HomeScreen(state: AppState) {
-  var section by rememberSaveable { mutableStateOf(Section.HOME) }
+  // Rubrique gardée dans AppState : le mini-lecteur peut y renvoyer depuis n'importe quel écran
+  var section: Section by remember(state) {
+    object : kotlin.properties.ReadWriteProperty<Any?, Section> {
+      override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) =
+          runCatching { Section.valueOf(state.homeSection) }.getOrDefault(Section.HOME)
+      override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Section) { state.homeSection = value.name }
+    }
+  }
   // Télécommande : le focus démarre sur l'onglet actif du menu
   val navFocus = remember { androidx.compose.ui.focus.FocusRequester() }
   LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { navFocus.requestFocus() } }

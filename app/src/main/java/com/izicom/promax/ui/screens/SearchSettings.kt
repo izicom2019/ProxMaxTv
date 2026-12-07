@@ -201,6 +201,7 @@ fun SettingsSection(state: AppState) {
       PmButton("Changer de profil", onClick = { state.reset(Route.Profiles) })
       PmButton("Se déconnecter", onClick = {
         scope.launch {
+          state.audio.stop()
           state.repo.logout()
           state.reset(Route.Activation)
         }

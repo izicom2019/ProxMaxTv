@@ -89,6 +89,7 @@ class Repository(private val context: Context, val store: LocalStore) {
   }
 
   suspend fun activate(code: String): ActivationApi.Result {
+    com.izicom.promax.data.remote.AudioSource.reset()
     if (code.all { it == '0' }) return ActivationApi.activate(code, deviceId).also { if (it is ActivationApi.Result.Ok) { store.saveSession(it.session); use(it.session) } }
     return when (val r = ProMaxApi.activate(code, macAuth, macEth)) {
       is ProMaxApi.Result.Ok -> {
@@ -101,6 +102,7 @@ class Repository(private val context: Context, val store: LocalStore) {
   }
 
   suspend fun logout() {
+    com.izicom.promax.data.remote.AudioSource.reset()
     store.clearSession()
     session = null
     source = null

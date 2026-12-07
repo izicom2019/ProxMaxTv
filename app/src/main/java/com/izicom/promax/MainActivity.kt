@@ -1,6 +1,11 @@
 package com.izicom.promax
 
 import android.os.Bundle
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -37,7 +42,31 @@ class MainActivity : ComponentActivity() {
         // Vérifie les mises à jour GitHub une fois au lancement, sans bloquer l'app
         LaunchedEffect(Unit) { state.pendingUpdate = app.updater.check() }
         BackHandler(enabled = state.stack.size > 1) { state.back() }
-        Box(Modifier.fillMaxSize().background(Pm.Bg)) {
+        // Quitter l'app (Accueil, autre app, fermeture) : la musique s'arrête, rien en arrière-plan
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        androidx.compose.runtime.DisposableEffect(owner) {
+          val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) state.audio.stop()
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_DESTROY) state.audio.release()
+          }
+          owner.lifecycle.addObserver(obs)
+          onDispose { owner.lifecycle.removeObserver(obs) }
+        }
+        val audioOn = state.audio.queue.isNotEmpty()
+        val video = state.current is Route.Player || state.current is Route.Trailer
+        Box(
+            Modifier.fillMaxSize().background(Pm.Bg).onPreviewKeyEvent { e ->
+              // Touches multimédia de la télécommande : pilotent la musique depuis n'importe quel écran
+              if (!audioOn || video || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+              when (e.key) {
+                Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { state.audio.toggle(); true }
+                Key.MediaNext -> { state.audio.next(); true }
+                Key.MediaPrevious -> { state.audio.previous(); true }
+                Key.MediaStop -> { state.audio.stop(); true }
+                else -> false
+              }
+            },
+        ) {
           // Chaque écran de la pile garde son état (rubrique, onglet, défilement) quand on revient dessus
           val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
           val r0 = state.current
@@ -53,6 +82,8 @@ class MainActivity : ComponentActivity() {
             is Route.Trailer -> com.izicom.promax.ui.screens.TrailerScreen(state, r.youtubeId)
           }
           }
+          // Mini-lecteur musique au premier plan (masqué pendant une vidéo et sur la page de l'album en cours)
+          if (audioOn && !video && !state.audioPageVisible) com.izicom.promax.ui.components.MiniPlayer(state)
           // Fenêtre de mise à jour par-dessus n'importe quel écran (sauf le lecteur)
           // Rapport du dernier plantage (à envoyer en capture pour correction)
           var crash by remember { mutableStateOf(runCatching { java.io.File(app.filesDir, "crash.txt").takeIf { it.exists() }?.readText() }.getOrNull()) }

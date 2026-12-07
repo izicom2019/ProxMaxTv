@@ -39,6 +39,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -87,10 +92,23 @@ fun AudioSection(state: AppState, quran: Boolean) {
   }
   BackHandler(enabled = opened != null || artist != null) { if (opened != null) opened = null else artist = null }
 
-  val bar = audio.queue.isNotEmpty()
+  // Appui sur le mini-lecteur : rouvre l'album en cours
+  LaunchedEffect(state.audioRequest, quran) {
+    val req = state.audioRequest ?: return@LaunchedEffect
+    if (audio.quran == quran) { artist = null; opened = req; state.audioRequest = null }
+  }
+  val o0 = opened
+  val isCurrent = o0 != null && audio.queue.isNotEmpty() && audio.origin?.let { it.id == o0.id && it.kind == o0.kind } == true
+  androidx.compose.runtime.SideEffect { state.audioPageVisible = isCurrent }
+  androidx.compose.runtime.DisposableEffect(Unit) { onDispose { state.audioPageVisible = false } }
+  var eqOpen by remember { mutableStateOf(false) }
+  BackHandler(enabled = eqOpen) { eqOpen = false }
+
+  // Place pour le mini-lecteur flottant quand on n'est pas sur l'album en cours
+  val bar = audio.queue.isNotEmpty() && !isCurrent
   Backdrop(null, fallback = if (quran) 3 else 4, scrim = if (quran) Scrim.HEAVY else Scrim.LEFT)
   Column(
-      Modifier.fillMaxSize().padding(start = 56.dp, top = 96.dp, end = 40.dp, bottom = if (bar) 240.dp else 0.dp),
+      Modifier.fillMaxSize().padding(start = 56.dp, top = 96.dp, end = 40.dp, bottom = if (bar) 110.dp else 24.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -104,12 +122,13 @@ fun AudioSection(state: AppState, quran: Boolean) {
     }
     val o = opened
     when {
+      o != null && isCurrent -> LargePlayer(audio, o) { eqOpen = true }
       o != null -> Tracks(audio, quran, o)
       artist != null -> Grid(artistAlbums, round = false) { opened = it }
       else -> Grid(items, round = kind == AudioKind.ARTIST) { if (it.kind == AudioKind.ARTIST) artist = it else opened = it }
     }
   }
-  if (bar) NowPlaying(audio)
+  if (eqOpen) EqualizerPanel(audio) { eqOpen = false }
 }
 
 /** Grille d'albums (carrés) ou de récitateurs / artistes (cercles). */
@@ -154,6 +173,7 @@ private fun Empty() {
 /** Titres de l'album / de la playlist ouvert(e). */
 @Composable
 private fun Tracks(audio: AudioPlayer, quran: Boolean, item: AudioItem) {
+  fun start(list: List<AudioTrack>, i: Int) = audio.play(list, i, item.name, item, quran)
   var tracks by remember(item) { mutableStateOf<List<AudioTrack>?>(null) }
   LaunchedEffect(item) { tracks = runCatching { AudioSource.tracks(quran, item) }.getOrDefault(emptyList()) }
   val list = tracks
@@ -163,7 +183,7 @@ private fun Tracks(audio: AudioPlayer, quran: Boolean, item: AudioItem) {
         if (!item.art.isNullOrBlank()) AsyncImage(item.art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
       }
       item.sub?.let { Text(it, color = Pm.Soft, maxLines = 2) }
-      if (!list.isNullOrEmpty()) PillButton("Tout écouter", icon = PmIcons.Play, primary = true, height = 44.dp, onClick = { audio.play(list, 0, item.name) })
+      if (!list.isNullOrEmpty()) PillButton("Tout écouter", icon = PmIcons.Play, primary = true, height = 44.dp, onClick = { start(list, 0) })
     }
     Glass(Modifier.weight(1f).fillMaxHeight(), padding = 10.dp) {
       when {
@@ -172,7 +192,7 @@ private fun Tracks(audio: AudioPlayer, quran: Boolean, item: AudioItem) {
         else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           itemsIndexed(list, key = { i, t -> "$i:${t.id}" }) { i, t ->
             val now = audio.current?.id == t.id && audio.source == item.name
-            TrackRow(i, t, now) { audio.play(list, i, item.name) }
+            TrackRow(i, t, now) { start(list, i) }
           }
         }
       }
@@ -193,58 +213,102 @@ private fun TrackRow(i: Int, t: AudioTrack, now: Boolean, onClick: () -> Unit) {
   }
 }
 
-/** Barre « En lecture » : pochette, titre, progression, commandes, playlist de l'album. */
+/**
+ * Page de l'album en cours de lecture (une seule fois, sans doublon) :
+ * à gauche pochette + titre + progression + commandes + égaliseur, à droite les titres.
+ */
 @Composable
-private fun NowPlaying(audio: AudioPlayer) {
+private fun LargePlayer(audio: AudioPlayer, item: AudioItem, onEq: () -> Unit) {
   LaunchedEffect(Unit) { while (true) { audio.tick(); delay(500) } }
   val t = audio.current ?: return
-  Box(Modifier.fillMaxSize()) {
-    Glass(
-        Modifier.align(Alignment.BottomCenter).padding(start = 56.dp, end = 40.dp, bottom = 24.dp).fillMaxWidth().height(206.dp),
-        radius = 22.dp, padding = 18.dp,
-    ) {
-      Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Box(Modifier.size(164.dp).clip(RoundedCornerShape(14.dp)).background(Pm.Surface)) {
-          if (!t.art.isNullOrBlank()) AsyncImage(t.art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+  Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+    Column(Modifier.width(360.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Box(Modifier.size(260.dp).clip(RoundedCornerShape(18.dp)).background(Pm.Surface)) {
+        val art = t.art ?: item.art
+        if (!art.isNullOrBlank()) AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+      }
+      Text(t.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+      t.artist?.let { Text(it, color = Pm.Soft, maxLines = 1) }
+      val d = audio.durationMs
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(mmss(audio.positionMs), style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
+        Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
+          Box(Modifier.fillMaxWidth(if (d > 0) (audio.positionMs.toFloat() / d).coerceIn(0f, 1f) else 0f).height(5.dp).background(Pm.Red))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("En lecture · ${audio.source}", style = MaterialTheme.typography.labelMedium, color = Pm.Muted, maxLines = 1)
-          Text(t.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-          t.artist?.let { Text(it, color = Pm.Soft, maxLines = 1) }
-          val d = audio.durationMs
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(mmss(audio.positionMs), style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
-            Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
-              Box(Modifier.fillMaxWidth(if (d > 0) (audio.positionMs.toFloat() / d).coerceIn(0f, 1f) else 0f).height(5.dp).background(Pm.Red))
-            }
-            Text(if (d > 0) mmss(d) else "--:--", style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Round(PmIcons.Prev, "Précédent", { audio.previous() })
-            Round(if (audio.playing) PmIcons.Pause else PmIcons.Play, "Lecture / pause", { audio.toggle() }, main = true)
-            Round(PmIcons.Next, "Suivant", { audio.next() })
-            val err = audio.error
-            when {
-              audio.buffering -> Text("Chargement…", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
-              err != null -> Text(err, style = MaterialTheme.typography.labelMedium, color = Pm.RedText)
-            }
-          }
+        Text(if (d > 0) mmss(d) else "--:--", style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Round(PmIcons.Prev, "Précédent", { audio.previous() })
+        Round(if (audio.playing) PmIcons.Pause else PmIcons.Play, "Lecture / pause", { audio.toggle() }, main = true)
+        Round(PmIcons.Next, "Suivant", { audio.next() })
+        if (audio.eqSupported) Chip("Égaliseur", audio.preset != AudioPlayer.Preset.NORMAL || audio.bass > 0, onEq)
+      }
+      val err = audio.error
+      when {
+        audio.buffering -> Text("Chargement…", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
+        err != null -> Text(err, style = MaterialTheme.typography.labelMedium, color = Pm.RedText)
+      }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(audio.index) { runCatching { listState.animateScrollToItem((audio.index - 1).coerceAtLeast(0)) } }
+    Glass(Modifier.weight(1f).fillMaxHeight(), padding = 10.dp) {
+      LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        itemsIndexed(audio.queue, key = { i, q -> "$i:${q.id}" }) { i, q -> TrackRow(i, q, i == audio.index) { audio.jump(i) } }
+      }
+    }
+  }
+}
+
+/** Égaliseur : préréglages, 5 bandes (▲/▼ pour régler), basses. */
+@Composable
+private fun EqualizerPanel(audio: AudioPlayer, onClose: () -> Unit) {
+  Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
+    Glass(Modifier.align(Alignment.Center).width(760.dp), radius = 22.dp, padding = 24.dp) {
+      Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text("Égaliseur", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+          Chip("Fermer", false, onClose)
         }
-        // Playlist de l'album en cours, centrée sur le titre joué
-        val listState = rememberLazyListState()
-        LaunchedEffect(audio.index) { runCatching { listState.animateScrollToItem((audio.index - 1).coerceAtLeast(0)) } }
-        LazyColumn(Modifier.width(380.dp).fillMaxHeight(), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          itemsIndexed(audio.queue, key = { i, q -> "$i:${q.id}" }) { i, q ->
-            val now = i == audio.index
-            TvBox(onClick = { audio.jump(i) }, modifier = Modifier.fillMaxWidth().height(40.dp), color = if (now) Color(0x24FFFFFF) else Color.Transparent, focusScale = 1.02f) {
-              Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = Pm.Muted, modifier = Modifier.width(22.dp))
-                Text(q.title, maxLines = 1, color = if (now) Pm.RedText else Pm.Text, fontWeight = if (now) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.weight(1f))
-              }
-            }
-          }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          items(AudioPlayer.Preset.entries.filter { it != AudioPlayer.Preset.CUSTOM }) { p -> Chip(p.label, p == audio.preset, { audio.choosePreset(p) }) }
+          if (audio.preset == AudioPlayer.Preset.CUSTOM) item { Chip("Perso", true, {}) }
+        }
+        Text("Sélectionnez une bande puis réglez avec ▲ / ▼", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.fillMaxWidth().height(220.dp)) {
+          audio.bandLabels.forEachIndexed { b, label -> Band(label, audio.gains[b], Modifier.weight(1f)) { audio.setGain(b, it) } }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Basses +", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(110.dp))
+          listOf(0, 3, 6, 10).forEach { lv -> Chip(if (lv == 0) "Off" else "${lv * 10} %", audio.bass == lv, { audio.setBassLevel(lv) }) }
         }
       }
+    }
+  }
+}
+
+/** Une bande de l'égaliseur : focus à la télécommande, ▲/▼ = ±1 dB, appui = 0 dB. */
+@Composable
+private fun Band(label: String, db: Int, modifier: Modifier, onChange: (Int) -> Unit) {
+  TvBox(
+      onClick = { onChange(0) },
+      modifier = modifier.fillMaxHeight().onPreviewKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        when (e.key) {
+          Key.DirectionUp -> { onChange(db + 1); true }
+          Key.DirectionDown -> { onChange(db - 1); true }
+          else -> false
+        }
+      },
+      color = Color(0x1AFFFFFF), focusScale = 1.04f,
+  ) {
+    Column(Modifier.fillMaxSize().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text("${if (db > 0) "+" else ""}$db dB", style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
+      // Barre verticale : centre = 0 dB, de -12 à +12
+      Box(Modifier.weight(1f).width(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x33FFFFFF))) {
+        val frac = (db + 12) / 24f
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(frac.coerceIn(0.02f, 1f)).background(Pm.Red))
+      }
+      Text(label, style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
     }
   }
 }

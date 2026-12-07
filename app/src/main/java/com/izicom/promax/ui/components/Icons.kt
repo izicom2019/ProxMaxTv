@@ -42,4 +42,5 @@ object PmIcons {
   val Next = icon("next", "M6 6l9 6-9 6z", "M18 6v12")
   val Tracks = icon("tracks", "M4 6h16M4 12h10M4 18h7")
   val Plus = icon("plus", "M12 5v14M5 12h14")
+  val Close = icon("close", "M6 6l12 12M18 6L6 18")
 }
