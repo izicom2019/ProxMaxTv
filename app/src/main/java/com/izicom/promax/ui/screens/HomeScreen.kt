@@ -142,6 +142,7 @@ fun liveBouquet(state: AppState, bouquet: String? = state.liveCat): List<com.izi
 /** Ouvre une chaîne en plein écran à la place de la chaîne en cours. */
 fun switchChannel(state: AppState, c: com.izicom.promax.data.model.Channel) {
   val src = state.repo.source ?: return
+  state.liveFocused = c // au retour, TV en direct se place sur la chaîne regardée
   state.replace(Route.Player(Playable("live:${c.uid}", c.name, "En direct", src.liveUrl(c), isLive = true), startMs = 0, aspectKey = "live:${c.uid}", poster = c.logo))
 }
 
