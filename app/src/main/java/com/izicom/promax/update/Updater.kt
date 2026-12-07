@@ -35,9 +35,12 @@ class Updater(private val context: Context) {
               val o = Http.client.newCall(req).execute().use { Http.json.parseToJsonElement(it.body.string()).jsonObject }
               val version = o.str("tag_name").removePrefix("v")
               val apk =
-                  (o["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull {
-                    it.str("name").endsWith(".apk")
-                  } ?: return@runCatching null
+                  (o["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+                      .filter { it.str("name").endsWith(".apk") }
+                      // jamais l'APK non signé de la CI : il ne s'installerait pas par-dessus
+                      .sortedBy { if (it.str("name").contains("unsigned", ignoreCase = true)) 1 else 0 }
+                      .firstOrNull { !it.str("name").contains("unsigned", ignoreCase = true) }
+                      ?: return@runCatching null
               if (!isNewer(version, BuildConfig.VERSION_NAME)) return@runCatching null
               Release(
                   version,
