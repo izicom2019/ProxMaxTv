@@ -15,6 +15,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -127,6 +128,7 @@ class ProMaxSource : CatalogSource {
       }
 
   private val gate = Semaphore(6)
+  private val searchGate = Semaphore(8)
   private val pageCache = java.util.concurrent.ConcurrentHashMap<String, List<JsonObject>>()
   var lastRaw: String = "" // dernière réponse brute (écran Diagnostic)
     private set
@@ -233,33 +235,37 @@ class ProMaxSource : CatalogSource {
    * Recherche serveur (paramètre « keyword », comme l'app d'origine) dans toutes les catégories
    * de films et de séries, en parallèle (6 requêtes à la fois).
    */
-  override suspend fun searchVod(keyword: String): Pair<List<Movie>, List<Series>> = coroutineScope {
+  override fun searchStream(keyword: String): kotlinx.coroutines.flow.Flow<Pair<List<Movie>, List<Series>>> = kotlinx.coroutines.flow.channelFlow {
     val kw = java.net.URLEncoder.encode(keyword, "UTF-8")
     suspend fun fetch(route: String): List<JsonObject> {
-      val r = gate.withPermit { ProMaxApi.get(pageUrl(route, 1) + "&keyword=$kw") }
+      // Réponse lente abandonnée au bout de 6 s (n'empêche pas les autres catégories d'arriver)
+      val r = kotlinx.coroutines.withTimeoutOrNull(6_000) { searchGate.withPermit { ProMaxApi.get(pageUrl(route, 1) + "&keyword=$kw") } }
       val v = (r as? ProMaxApi.Result.Ok)?.value ?: return emptyList()
       val data = (v as? JsonObject)?.get("data")
       val arr = (data as? JsonArray) ?: ((data as? JsonObject)?.get("data") as? JsonArray) ?: (v as? JsonArray)
       return arr.orEmpty().mapNotNull { it as? JsonObject }
     }
-    val movieTabs = tabsOf(false).map { it.route }
-    val serieTabs = tabsOf(true).map { it.route }
-    val m = movieTabs.map { r -> async { r to runCatching { fetch(r) }.getOrDefault(emptyList()) } }
-    val s = serieTabs.map { r -> async { r to runCatching { fetch(r) }.getOrDefault(emptyList()) } }
-    val movies = m.awaitAll().flatMap { (route, list) ->
-      list.filterNot { it.containsKey("id_serie") }.map { o ->
-        Movie(id = o.strOrNull("id") ?: o.str("id_movie"), title = o.str("name"), poster = o.strOrNull("image"),
-            categoryId = route, year = o.strOrNull("year"), rating = o.strOrNull("rate"), variant = route)
+    // Chaque catégorie envoie ses résultats dès qu'elle répond (affichage progressif)
+    tabsOf(false).forEach { t ->
+      launch {
+        val list = runCatching { fetch(t.route) }.getOrDefault(emptyList())
+        val m = list.filterNot { it.containsKey("id_serie") }.map { o ->
+          Movie(id = o.strOrNull("id") ?: o.str("id_movie"), title = o.str("name"), poster = o.strOrNull("image"),
+              categoryId = t.route, year = o.strOrNull("year"), rating = o.strOrNull("rate"), variant = t.route)
+        }
+        if (m.isNotEmpty()) send(m to emptyList())
       }
     }
-    val series = s.awaitAll().flatMap { (route, list) ->
-      list.map { o ->
-        Series(id = o.strOrNull("id_serie") ?: o.strOrNull("id") ?: o.str("name"), title = o.str("name"), poster = o.strOrNull("image"),
-            categoryId = route, year = o.strOrNull("year"), rating = o.strOrNull("rating"), plot = o.strOrNull("description"), variant = route)
+    tabsOf(true).forEach { t ->
+      launch {
+        val list = runCatching { fetch(t.route) }.getOrDefault(emptyList())
+        val se = list.map { o ->
+          Series(id = o.strOrNull("id_serie") ?: o.strOrNull("id") ?: o.str("name"), title = o.str("name"), poster = o.strOrNull("image"),
+              categoryId = t.route, year = o.strOrNull("year"), rating = o.strOrNull("rating"), plot = o.strOrNull("description"), variant = t.route)
+        }
+        if (se.isNotEmpty()) send(emptyList<Movie>() to se)
       }
     }
-    // Même titre dans plusieurs langues : regroupé
-    movies.distinctBy { it.title.lowercase() + "|" + it.year } to series.distinctBy { it.title.lowercase() + "|" + it.year }
   }
 
   /** Une page de plus (défilement infini). */

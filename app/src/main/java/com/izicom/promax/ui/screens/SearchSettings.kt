@@ -70,21 +70,46 @@ fun SearchSection(state: AppState) {
   }
   val q = norm(query)
   val ok = q.length >= 2
-  // Films et séries : recherche sur le serveur (toutes les catégories), 0,5 s après la dernière lettre
-  var remote by remember { mutableStateOf<Pair<List<com.izicom.promax.data.model.Movie>, List<com.izicom.promax.data.model.Series>>?>(null) }
+  // Films et séries : ce qui est déjà chargé s'affiche tout de suite, puis les réponses du serveur
+  // arrivent catégorie par catégorie. Taper à nouveau annule la recherche en cours.
+  val foundMovies = remember { androidx.compose.runtime.mutableStateListOf<com.izicom.promax.data.model.Movie>() }
+  val foundSeries = remember { androidx.compose.runtime.mutableStateListOf<com.izicom.promax.data.model.Series>() }
   var searching by remember { mutableStateOf(false) }
-  LaunchedEffect(q) {
-    remote = null
-    if (!ok) return@LaunchedEffect
-    kotlinx.coroutines.delay(500)
-    searching = true
-    remote = runCatching { state.repo.source?.searchVod(query.trim()) }.getOrNull()
-    searching = false
+  var done by remember { mutableStateOf(false) }
+  fun mKey(m: com.izicom.promax.data.model.Movie) = "m:" + m.id + m.categoryId
+  fun sKey(x: com.izicom.promax.data.model.Series) = "s:" + x.id + x.categoryId
+  fun mSame(m: com.izicom.promax.data.model.Movie) = m.title.trim().lowercase() + "|" + m.year
+  fun sSame(x: com.izicom.promax.data.model.Series) = x.title.trim().lowercase() + "|" + x.year
+  fun addMovies(l: List<com.izicom.promax.data.model.Movie>) {
+    val keys = foundMovies.map { mKey(it) }.toHashSet(); val same = foundMovies.map { mSame(it) }.toHashSet()
+    l.filterNot { kids && it.categoryId in adult }.forEach { if (keys.add(mKey(it)) && same.add(mSame(it))) foundMovies += it }
   }
-  val movies = if (ok) (remote?.first.orEmpty() + cat.movies.filter { norm(it.title).contains(q) })
-      .filterNot { kids && it.categoryId in adult }.distinctBy { it.title.lowercase() + "|" + it.year }.take(60) else emptyList()
-  val series = if (ok) (remote?.second.orEmpty() + cat.series.filter { norm(it.title).contains(q) })
-      .filterNot { kids && it.categoryId in adult }.distinctBy { it.title.lowercase() + "|" + it.year }.take(60) else emptyList()
+  fun addSeries(l: List<com.izicom.promax.data.model.Series>) {
+    val keys = foundSeries.map { sKey(it) }.toHashSet(); val same = foundSeries.map { sSame(it) }.toHashSet()
+    l.filterNot { kids && it.categoryId in adult }.forEach { if (keys.add(sKey(it)) && same.add(sSame(it))) foundSeries += it }
+  }
+  LaunchedEffect(q) {
+    foundMovies.clear(); foundSeries.clear(); done = false; searching = false
+    if (!ok) return@LaunchedEffect
+    addMovies(cat.movies.filter { norm(it.title).contains(q) })
+    addSeries(cat.series.filter { norm(it.title).contains(q) })
+    state.searchCache[q]?.let { (m, se) -> addMovies(m); addSeries(se); done = true; return@LaunchedEffect }
+    kotlinx.coroutines.delay(600)
+    searching = true
+    val allM = mutableListOf<com.izicom.promax.data.model.Movie>()
+    val allS = mutableListOf<com.izicom.promax.data.model.Series>()
+    runCatching {
+      state.repo.source?.searchStream(query.trim())?.collect { (m, se) ->
+        allM += m; allS += se
+        addMovies(m); addSeries(se)
+      }
+    }
+    state.searchCache[q] = allM to allS
+    searching = false
+    done = true
+  }
+  val movies = foundMovies.take(60)
+  val series = foundSeries.take(60)
   val channels = if (ok) cat.channels.filter { norm(it.name).contains(q) && !(kids && it.categoryId in adult) }.take(30) else emptyList()
 
   LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -116,8 +141,8 @@ fun SearchSection(state: AppState) {
         )
       }
     }
-    if (ok && (searching || remote == null)) item { Text("Recherche…", color = Pm.Muted) }
-    if (ok && !searching && remote != null && movies.isEmpty() && series.isEmpty() && channels.isEmpty()) item { Text("Aucun résultat pour « $query ».", color = Pm.Muted) }
+    if (ok && !done) item { Text("Recherche…", color = Pm.Muted) }
+    if (ok && done && movies.isEmpty() && series.isEmpty() && channels.isEmpty()) item { Text("Aucun résultat pour « $query ».", color = Pm.Muted) }
     if (movies.isNotEmpty()) item {
       Column {
         SectionTitle("Films")

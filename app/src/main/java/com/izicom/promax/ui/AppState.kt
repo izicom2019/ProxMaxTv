@@ -55,6 +55,9 @@ class AppState(val app: ProMaxApp) {
   /** Accueil : dernière carte ouverte (même principe). Vrai après la 1re mise au point du menu. */
   var homeLastKey: String? = null
 
+  /** Recherches déjà faites (retour instantané). */
+  val searchCache = mutableMapOf<String, Pair<List<com.izicom.promax.data.model.Movie>, List<com.izicom.promax.data.model.Series>>>()
+
   /** Avancement du profil (mis à jour en continu) pour les barres rouges sous les affiches. */
   var progress by mutableStateOf<Map<String, com.izicom.promax.data.model.Progress>>(emptyMap())
 
