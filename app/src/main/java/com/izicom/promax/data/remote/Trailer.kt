@@ -29,7 +29,15 @@ object Trailer {
     if (id == null) return raw?.takeIf { it.startsWith("http") && !it.contains("youtu") }
     val r = ProMaxApi.get("/api/v3.0/plus/vod/movie/EN/trailler?ytbid=$id")
     val o = (r as? ProMaxApi.Result.Ok)?.value as? JsonObject ?: return null
-    return ((o["data"] as? JsonObject) ?: o).strOrNull("url")?.takeIf { it.startsWith("http") }
+    val url = ((o["data"] as? JsonObject) ?: o).strOrNull("url")?.takeIf { it.startsWith("http") } ?: return null
+    // Les liens googlevideo renvoyés par le serveur expirent ou sont refusés (403) : on vérifie avant de lancer
+    return url.takeIf { reachable(it) }
+  }
+
+  private suspend fun reachable(url: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    runCatching {
+      Http.client.newCall(okhttp3.Request.Builder().url(url).header("Range", "bytes=0-1").build()).execute().use { it.isSuccessful }
+    }.getOrDefault(false)
   }
 
   /** Secours : app YouTube (Android TV) puis navigateur. */

@@ -133,6 +133,8 @@ fun SettingsSection(state: AppState) {
   val scope = rememberCoroutineScope()
   val engine by state.repo.store.engine.collectAsState(initial = Engine.AUTO)
   var updateMsg by remember { mutableStateOf<String?>(null) }
+  var showBouquets by remember { mutableStateOf(false) }
+  if (showBouquets) { BouquetsPanel(state) { showBouquets = false }; return }
   val session = state.repo.session
 
   Backdrop(null, fallback = 6, scrim = Scrim.HEAVY)
@@ -156,25 +158,10 @@ fun SettingsSection(state: AppState) {
     }
 
     Block("Bouquets") {
-      Text("Touchez un bouquet pour le masquer ou l'afficher. Les bouquets masqués disparaissent de la TV, des films et des séries.", color = Pm.Muted)
       val cat = state.repo.catalog
-      val hidden = state.repo.hidden
-      @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-      @Composable
-      fun Group(label: String, list: List<com.izicom.promax.data.model.Category>) {
-        if (list.isEmpty()) return
-        Text("$label (${list.count { it.id !in hidden }}/${list.size} affichés)", style = MaterialTheme.typography.titleMedium, color = Pm.Soft)
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          list.forEach { c ->
-            val shown = c.id !in hidden
-            Chip(if (shown) "✓ ${c.name}" else c.name, shown, { scope.launch { state.repo.setHidden(c.id, shown) } })
-          }
-        }
-      }
-      Group("TV en direct", cat.liveCategories)
-      Group("Films", cat.movieCategories)
-      Group("Séries", cat.seriesCategories)
-      if (hidden.isNotEmpty()) PmButton("Tout afficher", onClick = { scope.launch { state.repo.showAllBouquets() } })
+      val total = cat.liveCategories.size + cat.movieCategories.size + cat.seriesCategories.size
+      Text("${total - state.repo.hidden.size} bouquets affichés sur $total", color = Pm.Soft)
+      PmButton("Gérer les bouquets", onClick = { showBouquets = true })
     }
 
     Block("Mises à jour") {

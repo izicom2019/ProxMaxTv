@@ -68,11 +68,11 @@ object AudioSource {
     for (base in bases(host)) {
       val ts = System.currentTimeMillis() / 1000
       val auth = sha256("$ts" + sha256(c.pass))
-      val url = "${base}json.server.php?action=handshake&user=${enc(c.user)}&auth=$auth&timestamp=$ts&version=6000000"
+      val url = "${base}json.server.php?action=handshake&user=${enc(c.user)}&auth=$auth&timestamp=$ts&version=350001"
       val o = fetch(url) as? JsonObject ?: continue
       val token = o.str("auth")
       if (token.isNotBlank()) return@withLock Server(base, token).also { servers[quran] = it }
-      lastError = "Connexion audio refusée : ${o.toString().take(200)}"
+      lastError = "Connexion audio refusée (${base}, utilisateur « ${c.user} », mot de passe ${c.pass.length} car.) : ${o.toString().take(160)}"
     }
     if (lastError.isBlank()) lastError = "Serveur audio injoignable ($host)"
     null
