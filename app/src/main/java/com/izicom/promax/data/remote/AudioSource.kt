@@ -63,13 +63,12 @@ object AudioSource {
 
   private suspend fun server(quran: Boolean, force: Boolean = false): Server? = lock.withLock {
     if (!force) servers[quran]?.let { return@withLock it }
-    // Le compte audio est (re)créé par le back-office à l'appel de mp3Config : il peut ne pas être
-    // encore actif. On retente avec de nouveaux identifiants et une attente croissante.
-    for (round in 0..3) {
-      if (round > 0) { config = null; kotlinx.coroutines.delay(2_000L * round) }
-      handshake(quran)?.let { return@withLock it }
-    }
-    null
+    handshake(quran)?.let { return@withLock it }
+    // Comme l'app d'origine : si la poignée de main est refusée, on interroge quand même le serveur.
+    // Il répond aux requêtes sans jeton valide (c'est ainsi que l'original affiche la musique).
+    val c = config() ?: return@withLock null
+    val host = if (quran) c.quran.ifBlank { c.music } else c.music.ifBlank { c.quran }
+    Server(bases(host).first(), "").also { servers[quran] = it }
   }
 
   private suspend fun handshake(quran: Boolean): Server? {
@@ -98,7 +97,16 @@ object AudioSource {
       val v = fetch(url)
       val err = (v as? JsonObject)?.get("error")
       if (v != null && err == null) return v
-      lastError = v?.toString()?.take(200) ?: "Pas de réponse"
+      lastError = (lastError.takeIf { it.isNotBlank() }?.let { "$it\n" } ?: "") + "Requête $query : " + (v?.toString()?.take(200) ?: "pas de réponse")
+      if (s.auth.isBlank()) {
+        // Dernier essai : le mot de passe fourni peut être une clé d'API Ampache
+        val key = config?.pass.orEmpty()
+        if (key.isNotBlank()) {
+          val v2 = fetch("${s.base}json.server.php?action=$query&auth=${enc(key)}")
+          if (v2 != null && (v2 as? JsonObject)?.get("error") == null) { servers[quran] = s.copy(auth = key); return v2 }
+        }
+        return null
+      }
     }
     return null
   }
