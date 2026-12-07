@@ -121,10 +121,10 @@ fun HomeScreen(state: AppState) {
 fun zapChannel(state: AppState, currentKey: String, delta: Int) {
   val list = state.repo.visibleChannels()
   if (list.isEmpty()) return
-  val i = list.indexOfFirst { "live:${it.id}" == currentKey }
+  val i = list.indexOfFirst { "live:${it.uid}" == currentKey }
   val c = list[((if (i < 0) 0 else i) + delta).mod(list.size)]
   val src = state.repo.source ?: return
-  state.replace(Route.Player(Playable("live:${c.id}", c.name, "En direct", src.liveUrl(c), isLive = true), startMs = 0, aspectKey = "live:${c.id}", poster = c.logo))
+  state.replace(Route.Player(Playable("live:${c.uid}", c.name, "En direct", src.liveUrl(c), isLive = true), startMs = 0, aspectKey = "live:${c.uid}", poster = c.logo))
 }
 
 /** Accueil : grande affiche à la une + rangées. */
@@ -191,12 +191,12 @@ private fun HomeSection(state: AppState) {
       }
     }
     // Chaînes favorites (★ dans TV en direct) ; rangée absente s'il n'y en a pas
-    val favChannels = channels.filter { "live:${it.id}" in favorites }
+    val favChannels = channels.filter { "live:${it.uid}" in favorites }
     if (favChannels.isNotEmpty()) item {
       Column {
         SectionTitle("Mes chaînes favorites")
         LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
-          items(favChannels, key = { it.id }) { c -> ChannelChip(c) { playChannel(state, c) } }
+          items(favChannels, key = { it.uid }) { c -> ChannelChip(c) { playChannel(state, c) } }
         }
       }
     }
@@ -264,9 +264,9 @@ fun playChannel(state: AppState, c: Channel) {
   val src = state.repo.source ?: return
   state.go(
       Route.Player(
-          Playable("live:${c.id}", c.name, "En direct", src.liveUrl(c), isLive = true),
+          Playable("live:${c.uid}", c.name, "En direct", src.liveUrl(c), isLive = true),
           startMs = 0,
-          aspectKey = "live:${c.id}",
+          aspectKey = "live:${c.uid}",
           poster = c.logo,
       ))
 }

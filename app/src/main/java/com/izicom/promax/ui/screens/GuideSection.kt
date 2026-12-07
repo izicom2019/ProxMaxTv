@@ -105,7 +105,7 @@ private fun GuideRow(state: AppState, ch: Channel, onFocus: (EpgEntry) -> Unit) 
                 src == null -> Unit
                 live -> playChannel(state, ch)
                 past -> src.catchupUrl(ch, e)?.let { url ->
-                  state.go(Route.Player(Playable("catchup:${ch.id}:${e.startMs}", ch.name, "Revoir · ${e.title}", url), 0, "live:${ch.id}", ch.logo))
+                  state.go(Route.Player(Playable("catchup:${ch.id}:${e.startMs}", ch.name, "Revoir · ${e.title}", url), 0, "live:${ch.uid}", ch.logo))
                 }
                 else -> Unit
               }

@@ -34,6 +34,7 @@ class LocalStore(private val context: Context) {
     val engine = stringPreferencesKey("engine")
     val aspects = stringPreferencesKey("aspects")
     val hidden = stringPreferencesKey("hidden_bouquets")
+    val order = stringPreferencesKey("bouquet_order")
     val quality = stringPreferencesKey("quality")
     fun progress(profile: String) = stringPreferencesKey("progress_$profile")
     fun favorites(profile: String) = stringPreferencesKey("fav_$profile")
@@ -111,6 +112,11 @@ class LocalStore(private val context: Context) {
   // --- Bouquets masqués (catégories TV et onglets VOD) ---
   suspend fun hiddenBouquets(): Set<String> = read(context.store.data.first(), K.hidden, favSet, emptySet())
   suspend fun setHiddenBouquets(ids: Set<String>) = write(K.hidden, favSet, ids)
+
+  /** Ordre personnalisé des bouquets (ids dans l'ordre voulu, tous types confondus). */
+  private val idList = kotlinx.serialization.builtins.ListSerializer(String.serializer())
+  suspend fun bouquetOrder(): List<String> = read(context.store.data.first(), K.order, idList, emptyList())
+  suspend fun setBouquetOrder(ids: List<String>) = write(K.order, idList, ids)
 
   companion object {
     val DEFAULT_PROFILES = listOf(

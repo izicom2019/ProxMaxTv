@@ -4,6 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,26 +53,40 @@ import com.izicom.promax.ui.components.TvBox
 import com.izicom.promax.ui.theme.Pm
 import kotlinx.coroutines.launch
 
-/** Gestion des bouquets : un onglet par type, une ligne par bouquet avec un interrupteur. */
+/**
+ * Gestion des bouquets : un onglet par type, une ligne par bouquet.
+ * OK sur le nom = prendre le bouquet, ▲/▼ = le déplacer, OK = le poser, Retour = annuler.
+ * ▶ puis OK = interrupteur afficher / masquer. Ordre et visibilité sont enregistrés.
+ */
 @Composable
 fun BouquetsPanel(state: AppState, onClose: () -> Unit) {
-  BackHandler(onBack = onClose)
   val scope = rememberCoroutineScope()
   val cat = state.repo.catalog
   val groups = listOf("TV en direct" to cat.liveCategories, "Films" to cat.movieCategories, "Séries" to cat.seriesCategories)
       .filter { it.second.isNotEmpty() }
   var tab by rememberSaveable { mutableIntStateOf(0) }
   val hidden = state.repo.hidden
-  val list: List<Category> = groups.getOrNull(tab)?.second.orEmpty()
+  val raw: List<Category> = groups.getOrNull(tab)?.second.orEmpty()
+  val list = state.repo.ordered(raw).distinctBy { it.id }
+  // Bouquet en cours de déplacement + ordre de départ (pour annuler)
+  var moving by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+  var before by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<String>>(emptyList()) }
+  BackHandler {
+    if (moving != null) { val ids = before; moving = null; scope.launch { state.repo.setOrderFor(raw, ids) } } else onClose()
+  }
 
   Backdrop(null, fallback = 6, scrim = Scrim.HEAVY)
   Column(Modifier.fillMaxSize().padding(start = 52.dp, top = 96.dp, end = 52.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text("Bouquets", style = MaterialTheme.typography.headlineMedium)
-        Text("Désactivez les bouquets qui ne vous intéressent pas : ils disparaissent de l'application.", color = Pm.Muted)
+        Text(
+            if (moving == null) "OK sur un nom pour le déplacer · ▶ pour afficher / masquer" else "▲ / ▼ pour déplacer · OK pour poser · Retour pour annuler",
+            color = if (moving == null) Pm.Muted else Pm.RedText,
+        )
       }
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PmButton("Ordre d'origine", onClick = { scope.launch { state.repo.resetOrder(raw) } })
         PmButton("Tout activer", onClick = { scope.launch { list.forEach { state.repo.setHidden(it.id, false) } } })
         PmButton("Tout désactiver", onClick = { scope.launch { list.forEach { state.repo.setHidden(it.id, true) } } })
         PmButton("Terminé", onClick = onClose, primary = true)
@@ -75,27 +95,48 @@ fun BouquetsPanel(state: AppState, onClose: () -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       items(groups.size) { i ->
         val (label, l) = groups[i]
-        Chip("$label  ${l.count { it.id !in hidden }}/${l.size}", i == tab, { tab = i })
+        Chip("$label  ${l.count { it.id !in hidden }}/${l.size}", i == tab, { tab = i; moving = null })
       }
     }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(300.dp),
+    androidx.compose.foundation.lazy.LazyColumn(
         contentPadding = PaddingValues(bottom = 40.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.width(720.dp),
     ) {
-      items(list.distinctBy { it.id }, key = { it.id }) { c ->
+      items(list, key = { it.id }) { c ->
         val on = c.id !in hidden
-        TvBox(
-            onClick = { scope.launch { state.repo.setHidden(c.id, on) } },
-            modifier = Modifier.fillMaxWidth().height(58.dp),
-            color = Color(0x26FFFFFF),
-            focusScale = 1.03f,
-        ) {
-          Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(c.name, maxLines = 1, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).alpha(if (on) 1f else 0.45f))
-            Switch(on)
+        val isMoving = moving == c.id
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+          TvBox(
+              onClick = {
+                if (isMoving) moving = null // poser
+                else { before = list.map { it.id }; moving = c.id } // prendre
+              },
+              modifier = Modifier.weight(1f).height(54.dp)
+                  .then(if (isMoving) Modifier.border(3.dp, Pm.Red, RoundedCornerShape(14.dp)) else Modifier)
+                  .onPreviewKeyEvent { e ->
+                    if (!isMoving || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (e.key) {
+                      Key.DirectionUp -> { scope.launch { state.repo.moveBouquet(raw, c.id, -1) }; true }
+                      Key.DirectionDown -> { scope.launch { state.repo.moveBouquet(raw, c.id, 1) }; true }
+                      Key.DirectionLeft, Key.DirectionRight -> true
+                      else -> false
+                    }
+                  },
+              color = if (isMoving) Color(0x33E3262F) else Color(0x26FFFFFF),
+              focusScale = 1.02f,
+          ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+              Text(if (isMoving) "⇅" else "≡", color = if (isMoving) Pm.RedText else Pm.Muted)
+              Text(c.name, maxLines = 1, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).alpha(if (on) 1f else 0.45f))
+            }
           }
+          TvBox(
+              onClick = { scope.launch { state.repo.setHidden(c.id, on) } },
+              modifier = Modifier.size(76.dp, 54.dp),
+              color = Color(0x26FFFFFF),
+              focusScale = 1.05f,
+          ) { Box(Modifier.align(Alignment.Center)) { Switch(on) } }
         }
       }
     }

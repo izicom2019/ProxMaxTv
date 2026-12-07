@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -65,9 +66,11 @@ fun TvBox(
       modifier =
           modifier
               .scale(scale)
+              // Repère de sélection unique dans toute l'app : halo + cadre rouge ProMax
+              .then(if (focused) Modifier.shadow(14.dp, shape, ambientColor = Pm.Red, spotColor = Pm.Red) else Modifier)
               .clip(shape)
               .background(if (focused) focusedColor else color)
-              .border(3.dp, if (focused) Pm.Text else Color.Transparent, shape)
+              .border(3.dp, if (focused) Pm.Red else Color.Transparent, shape)
               // Appui long sur OK (télécommande) ou long toucher : action secondaire (ex. favori)
               .then(
                   if (onLongClick == null) Modifier.clickable(interactionSource = source, indication = null, onClick = onClick)

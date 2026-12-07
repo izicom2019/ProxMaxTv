@@ -45,7 +45,44 @@ class Repository(private val context: Context, val store: LocalStore) {
   var hidden by androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
     private set
 
-  suspend fun loadHidden() { hidden = store.hiddenBouquets() }
+  suspend fun loadHidden() {
+    hidden = store.hiddenBouquets()
+    order = store.bouquetOrder()
+  }
+
+  /** Ordre personnalisé des bouquets (enregistré, retrouvé au démarrage). */
+  var order by androidx.compose.runtime.mutableStateOf<List<String>>(emptyList())
+    private set
+
+  /** Trie selon l'ordre choisi ; les bouquets jamais déplacés gardent l'ordre du serveur. */
+  fun ordered(list: List<Category>): List<Category> {
+    if (order.isEmpty()) return list
+    val rank = order.withIndex().associate { it.value to it.index }
+    return list.withIndex().sortedBy { (i, c) -> rank[c.id]?.toDouble() ?: (rank.size + i).toDouble() }.map { it.value }
+  }
+
+  /** Déplace un bouquet de [delta] places dans sa liste (TV, films ou séries) et enregistre. */
+  suspend fun moveBouquet(list: List<Category>, id: String, delta: Int) {
+    val ids = ordered(list).map { it.id }.toMutableList()
+    val i = ids.indexOf(id)
+    val j = (i + delta).coerceIn(0, ids.lastIndex)
+    if (i < 0 || i == j) return
+    ids.add(j, ids.removeAt(i))
+    setOrderFor(list, ids)
+  }
+
+  /** Remplace l'ordre d'une liste par [ids] (annulation d'un déplacement). */
+  suspend fun setOrderFor(list: List<Category>, ids: List<String>) {
+    val own = list.map { it.id }.toSet()
+    order = order.filterNot { it in own } + ids
+    store.setBouquetOrder(order)
+  }
+
+  suspend fun resetOrder(list: List<Category>) {
+    val own = list.map { it.id }.toSet()
+    order = order.filterNot { it in own }
+    store.setBouquetOrder(order)
+  }
 
   suspend fun setHidden(id: String, hide: Boolean) {
     hidden = if (hide) hidden + id else hidden - id
@@ -142,7 +179,7 @@ class Repository(private val context: Context, val store: LocalStore) {
 
   // --- Contrôle parental : un profil Enfants ne voit pas les catégories adultes ---
   fun visibleCategories(list: List<Category>, kids: Boolean): List<Category> =
-      list.filterNot { it.id in hidden }.let { l -> if (!kids) l else l.filterNot { isAdult(it.name) } }
+      ordered(list).filterNot { it.id in hidden }.let { l -> if (!kids) l else l.filterNot { isAdult(it.name) } }
 
   fun isAdult(name: String): Boolean {
     val n = name.lowercase()

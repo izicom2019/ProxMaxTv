@@ -31,7 +31,10 @@ data class Channel(
     val url: String? = null, // flux direct fourni par le serveur
     val tsUser: String? = null, // identifiants du rattrapage (timeshift)
     val tsPass: String? = null,
-)
+) {
+  /** Clé unique et stable (l'id serveur est partagé par plusieurs chaînes) : adresse du flux, sinon bouquet + nom. */
+  val uid: String get() = url?.takeIf { it.isNotBlank() } ?: "$categoryId|$number|$name"
+}
 
 @Serializable
 data class Movie(

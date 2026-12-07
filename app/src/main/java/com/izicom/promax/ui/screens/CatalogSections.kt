@@ -30,6 +30,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.foundation.border
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.heightIn
 import kotlinx.coroutines.launch
@@ -88,13 +94,20 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   var toast by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2_000); toast = null } }
   fun toggleFav(c: Channel) {
-    val was = c.id in favIds
-    scope.launch { state.repo.store.toggleFavorite(profileId, "live:${c.id}") }
+    val was = c.uid in favIds
+    scope.launch { state.repo.store.toggleFavorite(profileId, "live:${c.uid}") }
     toast = if (was) "${c.name} retirée des favoris" else "★ ${c.name} ajoutée aux favoris"
+  }
+  var movingCat by remember { mutableStateOf<String?>(null) }
+  var beforeCats by remember { mutableStateOf<List<String>>(emptyList()) }
+  androidx.activity.compose.BackHandler(enabled = movingCat != null) {
+    val ids = beforeCats
+    movingCat = null
+    scope.launch { state.repo.setOrderFor(state.repo.catalog.liveCategories, ids) }
   }
   val channels = state.repo.catalog.channels.filter {
     when (cat) {
-      FAV -> it.id in favIds && it.categoryId in allowed
+      FAV -> it.uid in favIds && it.categoryId in allowed
       null -> it.categoryId in allowed
       else -> it.categoryId == cat
     }
@@ -102,7 +115,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   var focused by state::liveFocused
   val current = focused ?: channels.firstOrNull()
   var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
-  LaunchedEffect(current?.id) {
+  LaunchedEffect(current?.uid) {
     epg = emptyList()
     val c = current ?: return@LaunchedEffect
     kotlinx.coroutines.delay(350) // évite une requête par chaîne survolée trop vite
@@ -115,9 +128,18 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
     Glass(Modifier.width(250.dp).fillMaxHeight(), padding = 10.dp) {
       LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // Total = chaînes des bouquets visibles (bouquets masqués et contrôle parental exclus)
-        if (favIds.isNotEmpty()) item { CatLine("★ Favoris", cat == FAV, state.repo.catalog.channels.count { it.id in favIds && it.categoryId in allowed }) { cat = FAV } }
+        if (favIds.isNotEmpty()) item { CatLine("★ Favoris", cat == FAV, state.repo.catalog.channels.count { it.uid in favIds && it.categoryId in allowed }) { cat = FAV } }
         item { CatLine("Toutes les chaînes", cat == null, state.repo.catalog.channels.count { it.categoryId in allowed }) { cat = null } }
-        items(cats) { c -> CatLine(c.name, cat == c.id, state.repo.catalog.channels.count { it.categoryId == c.id }) { cat = c.id } }
+        items(cats, key = { it.id }) { c ->
+          val isMoving = movingCat == c.id
+          CatLine(
+              c.name, cat == c.id, state.repo.catalog.channels.count { it.categoryId == c.id },
+              moving = isMoving,
+              // Appui long sur OK : déplacer ce bouquet (OK pose, Retour annule)
+              onLongClick = { beforeCats = cats.map { it.id }; movingCat = c.id },
+              onMove = { d -> scope.launch { state.repo.moveBouquet(state.repo.catalog.liveCategories, c.id, d) } },
+          ) { if (isMoving) movingCat = null else cat = c.id }
+        }
       }
     }
     // Chaînes
@@ -131,9 +153,9 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
           TvBox(
               // Télécommande : le focus sélectionne (aperçu), OK ouvre en plein écran.
               // Tactile / souris : 1er appui = aperçu, 2e appui sur la même chaîne = plein écran.
-              onClick = { if (current?.id == c.id) playChannel(state, c) else focused = c },
+              onClick = { if (current?.uid == c.uid) playChannel(state, c) else focused = c },
               modifier = Modifier.fillMaxWidth().height(62.dp).onFocusChanged { if (it.isFocused) focused = c },
-              color = if (current?.id == c.id) Color(0x1FFFFFFF) else Color.Transparent,
+              color = if (current?.uid == c.uid) Color(0x1FFFFFFF) else Color.Transparent,
               focusScale = 1.02f,
               onLongClick = { toggleFav(c) }, // appui long sur OK = favori
           ) {
@@ -144,7 +166,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
                 else Text(c.name.take(4).uppercase(), style = MaterialTheme.typography.labelMedium)
               }
               Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f))
-              if (c.id in favIds) Text("★", color = Pm.RedText)
+              if (c.uid in favIds) Text("★", color = Pm.RedText)
               if (c.catchupDays > 0) Text("Revoir", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
             }
           }
@@ -170,7 +192,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           PillButton("Regarder", icon = PmIcons.Play, primary = true, height = 44.dp, onClick = { current?.let { playChannel(state, it) } })
           PillButton("Guide TV", icon = PmIcons.Guide, height = 44.dp, onClick = onGuide)
-          current?.let { c -> PillButton(if (c.id in favIds) "★ Favori" else "☆ Favori", primary = false, height = 44.dp, onClick = { toggleFav(c) }) }
+          current?.let { c -> PillButton(if (c.uid in favIds) "★ Favori" else "☆ Favori", primary = false, height = 44.dp, onClick = { toggleFav(c) }) }
         }
         toast?.let { Text(it, color = Pm.RedText, style = MaterialTheme.typography.labelMedium) }
       }
@@ -182,9 +204,31 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
 private const val FAV = "__favoris__"
 
 @Composable
-private fun CatLine(name: String, selected: Boolean, count: Int, onClick: () -> Unit) {
-  TvBox(onClick = onClick, modifier = Modifier.fillMaxWidth().height(44.dp), color = if (selected) Color(0x29FFFFFF) else Color.Transparent, focusScale = 1.02f) {
+private fun CatLine(
+    name: String, selected: Boolean, count: Int,
+    moving: Boolean = false, onLongClick: (() -> Unit)? = null, onMove: ((Int) -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+  TvBox(
+      onClick = onClick,
+      onLongClick = onLongClick,
+      modifier = Modifier.fillMaxWidth().height(44.dp)
+          .then(if (moving) Modifier.border(3.dp, Pm.Red, RoundedCornerShape(14.dp)) else Modifier)
+          .onPreviewKeyEvent { e ->
+            // Mode déplacement (appui long) : ▲/▼ déplacent le bouquet, la sélection reste dessus
+            if (!moving || onMove == null || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (e.key) {
+              Key.DirectionUp -> { onMove(-1); true }
+              Key.DirectionDown -> { onMove(1); true }
+              Key.DirectionLeft, Key.DirectionRight -> true
+              else -> false
+            }
+          },
+      color = if (moving) Color(0x33E3262F) else if (selected) Color(0x29FFFFFF) else Color.Transparent,
+      focusScale = 1.02f,
+  ) {
     Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+      if (moving) Text("⇅ ", color = Pm.RedText)
       Text(name, style = MaterialTheme.typography.titleMedium, color = if (selected) Color.White else Pm.Soft, maxLines = 1, modifier = Modifier.weight(1f))
       Text("$count", style = MaterialTheme.typography.labelMedium, color = Pm.Faint)
     }

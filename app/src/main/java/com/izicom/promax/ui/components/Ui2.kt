@@ -109,7 +109,7 @@ fun PillButton(
 /** Bouton rond à icône seule. */
 @Composable
 fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 44.dp, primary: Boolean = false) {
-  TvBox(onClick = onClick, modifier = modifier.size(size), shape = CircleShape, color = if (primary) Pm.Red else Color(0x26FFFFFF), focusedColor = if (primary) Pm.Red else Color(0x4DFFFFFF), focusScale = 1.1f) {
+  TvBox(onClick = onClick, modifier = modifier.size(size), shape = CircleShape, color = if (primary) Pm.Red else Color(0x26FFFFFF), focusedColor = Pm.Red, focusScale = 1.1f) {
     Icon(icon, label, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(size * 0.46f))
   }
 }
