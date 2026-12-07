@@ -39,7 +39,8 @@ android {
     versionName = appVersionName
 
     // Box Android TV : uniquement ARM (réduit fortement la taille avec VLC).
-    ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+    // 32 bits : tourne aussi sur les box 64 bits, APK ~2× plus léger
+    ndk { abiFilters += listOf("armeabi-v7a") }
 
     // Dépôt GitHub où sont publiées les mises à jour (Releases).
     buildConfigField("String", "GITHUB_REPO", "\"izicom2019/ProxMaxTv\"")

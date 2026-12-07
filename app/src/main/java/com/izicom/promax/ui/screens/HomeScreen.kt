@@ -83,8 +83,8 @@ fun HomeScreen(state: AppState) {
       Section.LIVE -> LiveSection(state, onGuide = { section = Section.GUIDE })
       Section.MOVIES -> MoviesSection(state)
       Section.SERIES -> SeriesSection(state)
-      Section.AUDIO -> AudioSection(quran = false)
-      Section.QURAN -> AudioSection(quran = true)
+      Section.AUDIO -> AudioSection(state, quran = false)
+      Section.QURAN -> AudioSection(state, quran = true)
       Section.MYLIST -> MyListSection(state)
       Section.GUIDE -> GuideSection(state)
       Section.SEARCH -> SearchSection(state)
@@ -228,19 +228,6 @@ private fun MyListSection(state: AppState) {
 }
 
 /** Audio et Coran : écrans prévus ; leur serveur (séparé de la TV) reste à brancher. */
-@Composable
-private fun AudioSection(quran: Boolean) {
-  Backdrop(null, fallback = if (quran) 3 else 4, scrim = Scrim.HEAVY)
-  Column(Modifier.fillMaxSize().padding(start = 52.dp, top = 110.dp, end = 52.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    Text(if (quran) "Coran" else "Musique", style = MaterialTheme.typography.headlineMedium)
-    Text(
-        if (quran) "Récitateurs, sourates et playlists : branchement au serveur audio en cours."
-        else "Albums, artistes et playlists : branchement au serveur audio en cours.",
-        color = Pm.Soft,
-    )
-  }
-}
-
 @Composable
 fun ChannelChip(c: Channel, onClick: () -> Unit) {
   TvBox(onClick = onClick, modifier = Modifier.width(200.dp).height(72.dp), color = Color(0xB8121216)) {
