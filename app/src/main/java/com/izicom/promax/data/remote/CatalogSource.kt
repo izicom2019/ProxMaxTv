@@ -20,6 +20,9 @@ interface CatalogSource {
   suspend fun movies(categoryId: String? = null): List<Movie>
   suspend fun seriesCategories(): List<Category>
   suspend fun series(categoryId: String? = null): List<Series>
+  /** Page N d'une catégorie (défilement infini) ; par défaut tout arrive en page 1. */
+  suspend fun moviesPage(categoryId: String, page: Int): List<Movie> = if (page == 1) movies(categoryId) else emptyList()
+  suspend fun seriesPage(categoryId: String, page: Int): List<Series> = if (page == 1) series(categoryId) else emptyList()
   suspend fun seriesDetails(series: Series): SeriesDetails
   suspend fun shortEpg(channel: Channel, limit: Int = 8): List<EpgEntry>
 

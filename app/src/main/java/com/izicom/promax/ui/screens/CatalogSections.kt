@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -188,31 +189,71 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
     }
 
     if (serie) {
-      val cached = state.repo.catalog.series.filter { it.categoryId == tabId }
-      var fetched by remember(tabId) { mutableStateOf<List<com.izicom.promax.data.model.Series>?>(null) }
-      if (tabId != null) LaunchedEffect(tabId) { fetched = runCatching { state.repo.source?.series(tabId) }.getOrNull().orEmpty() }
-      val list = fetched?.ifEmpty { cached } ?: cached
-      if (list.isEmpty()) { if (cached.isEmpty() && fetched == null) LoadingVod() else EmptyVod(state, title) }
-      LazyVerticalGrid(
-          columns = GridCells.Adaptive(150.dp),
-          contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
-          horizontalArrangement = Arrangement.spacedBy(18.dp),
-          verticalArrangement = Arrangement.spacedBy(22.dp),
-      ) { items(list) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year, width = 140.dp, height = 200.dp) } }
+      PagedGrid(state, tabId, title, serie = true)
     } else {
-      val cached = state.repo.catalog.movies.filter { it.categoryId == tabId }
-      var fetched by remember(tabId) { mutableStateOf<List<com.izicom.promax.data.model.Movie>?>(null) }
-      if (tabId != null) LaunchedEffect(tabId) { fetched = runCatching { state.repo.source?.movies(tabId) }.getOrNull().orEmpty() }
-      val list = fetched?.ifEmpty { cached } ?: cached
-      if (list.isEmpty()) { if (cached.isEmpty() && fetched == null) LoadingVod() else EmptyVod(state, title) }
-      LazyVerticalGrid(
-          columns = GridCells.Adaptive(150.dp),
-          contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
-          horizontalArrangement = Arrangement.spacedBy(18.dp),
-          verticalArrangement = Arrangement.spacedBy(22.dp),
-      ) { items(list) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year, width = 140.dp, height = 200.dp) } }
+      PagedGrid(state, tabId, title, serie = false)
     }
   }
+}
+
+/**
+ * Grille paginée : charge la page 1 à l'ouverture de l'onglet, puis la page suivante
+ * quand on arrive près du bas (télécommande ou défilement), jusqu'à une page vide.
+ */
+@Composable
+private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boolean) {
+  val src = state.repo.source
+  val list = remember(tabId) { androidx.compose.runtime.mutableStateListOf<Any>() }
+  var page by remember(tabId) { mutableStateOf(0) }
+  var loading by remember(tabId) { mutableStateOf(false) }
+  var end by remember(tabId) { mutableStateOf(false) }
+  val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+  val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+  fun loadMore() {
+    if (loading || end || tabId == null || src == null) return
+    loading = true
+    scope.launch {
+      val next = page + 1
+      val got: List<Any> = runCatching { if (serie) src.seriesPage(tabId, next) else src.moviesPage(tabId, next) }.getOrDefault(emptyList())
+      val known = list.map { key(it) }.toHashSet()
+      val fresh = got.filter { key(it) !in known }
+      if (fresh.isEmpty()) end = true else { list.addAll(fresh); page = next }
+      loading = false
+    }
+  }
+  LaunchedEffect(tabId) { loadMore() }
+  // Près du bas (12 dernières affiches) → page suivante
+  val nearEnd by remember(tabId) {
+    androidx.compose.runtime.derivedStateOf {
+      val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+      list.isNotEmpty() && last >= list.size - 12
+    }
+  }
+  LaunchedEffect(nearEnd, page) { if (nearEnd) loadMore() }
+
+  if (list.isEmpty()) { if (!end) LoadingVod() else EmptyVod(state, title); return }
+  LazyVerticalGrid(
+      state = grid,
+      columns = GridCells.Adaptive(150.dp),
+      contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
+      horizontalArrangement = Arrangement.spacedBy(18.dp),
+      verticalArrangement = Arrangement.spacedBy(22.dp),
+  ) {
+    items(list.size, key = { key(list[it]) }) { i ->
+      when (val it = list[i]) {
+        is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { state.go(Route.SeriesDetail(it)) }, subtitle = it.year, width = 140.dp, height = 200.dp)
+        is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { state.go(Route.MovieDetail(it)) }, subtitle = it.year, width = 140.dp, height = 200.dp)
+      }
+    }
+    if (loading) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { LoadingVod() }
+  }
+}
+
+private fun key(o: Any): String = when (o) {
+  is com.izicom.promax.data.model.Series -> "s:" + o.id
+  is com.izicom.promax.data.model.Movie -> "m:" + o.id
+  else -> o.hashCode().toString()
 }
 
 @Composable

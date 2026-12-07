@@ -229,6 +229,19 @@ class ProMaxSource : CatalogSource {
     }.awaitAll().flatten().distinctBy { it.categoryId + it.id }
   }
 
+  /** Une page de plus (défilement infini). */
+  override suspend fun moviesPage(categoryId: String, page: Int): List<Movie> =
+      page(categoryId, page).filterNot { it.containsKey("id_serie") }.map { o ->
+        Movie(id = o.strOrNull("id") ?: o.str("id_movie"), title = o.str("name"), poster = o.strOrNull("image"),
+            categoryId = categoryId, year = o.strOrNull("year"), rating = o.strOrNull("rate"), variant = categoryId)
+      }
+
+  override suspend fun seriesPage(categoryId: String, page: Int): List<Series> =
+      page(categoryId, page).map { o ->
+        Series(id = o.strOrNull("id_serie") ?: o.strOrNull("id") ?: o.str("name"), title = o.str("name"), poster = o.strOrNull("image"),
+            categoryId = categoryId, year = o.strOrNull("year"), rating = o.strOrNull("rating"), plot = o.strOrNull("description"), variant = categoryId)
+      }
+
   override suspend fun movieDetails(movie: Movie): Movie {
     val route = movie.variant ?: movie.categoryId
     val o = (ProMaxApi.get("/api/v3.0/promax/vod/$route/info?id=${movie.id}") as? ProMaxApi.Result.Ok)?.value as? JsonObject ?: return movie
