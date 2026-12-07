@@ -125,15 +125,36 @@ fun HomeScreen(state: AppState) {
   }
 }
 
-/** Zapping en plein écran (télécommande ↑/↓ ou CH+/CH−) : chaîne voisine dans la liste. */
-fun zapChannel(state: AppState, currentKey: String, delta: Int) {
-  val list = state.repo.visibleChannels()
-  if (list.isEmpty()) return
-  val i = list.indexOfFirst { "live:${it.uid}" == currentKey }
-  val c = list[((if (i < 0) 0 else i) + delta).mod(list.size)]
+/** Chaînes du bouquet ouvert dans TV en direct (★ Favoris, un bouquet, ou toutes), dans l'ordre affiché. */
+fun liveBouquet(state: AppState, bouquet: String? = state.liveCat): List<com.izicom.promax.data.model.Channel> {
+  val kids = state.profile?.kids == true
+  val allowed = state.repo.visibleCategories(state.repo.catalog.liveCategories, kids).map { it.id }.toSet()
+  val favIds = state.favorites.filter { it.startsWith("live:") }.map { it.removePrefix("live:") }.toSet()
+  return state.repo.catalog.channels.filter {
+    when (bouquet) {
+      LIVE_FAV -> it.uid in favIds && it.categoryId in allowed
+      null -> it.categoryId in allowed
+      else -> it.categoryId == bouquet
+    }
+  }
+}
+
+/** Ouvre une chaîne en plein écran à la place de la chaîne en cours. */
+fun switchChannel(state: AppState, c: com.izicom.promax.data.model.Channel) {
   val src = state.repo.source ?: return
   state.replace(Route.Player(Playable("live:${c.uid}", c.name, "En direct", src.liveUrl(c), isLive = true), startMs = 0, aspectKey = "live:${c.uid}", poster = c.logo))
 }
+
+/** Zapping ▲/▼ (CH+/CH−) : chaîne voisine dans le bouquet en cours, en boucle. */
+fun zapChannel(state: AppState, currentKey: String, delta: Int) {
+  val list = liveBouquet(state).ifEmpty { state.repo.visibleChannels() }
+  if (list.isEmpty()) return
+  val i = list.indexOfFirst { "live:${it.uid}" == currentKey }
+  switchChannel(state, list[((if (i < 0) 0 else i) + delta).mod(list.size)])
+}
+
+/** Identifiant du bouquet virtuel « ★ Favoris » (partagé avec TV en direct). */
+const val LIVE_FAV = "__favoris__"
 
 /** Accueil : grande affiche à la une + rangées. */
 @Composable

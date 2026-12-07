@@ -60,6 +60,8 @@ class AppState(val app: ProMaxApp) {
 
   /** Avancement du profil (mis à jour en continu) pour les barres rouges sous les affiches. */
   var progress by mutableStateOf<Map<String, com.izicom.promax.data.model.Progress>>(emptyMap())
+  /** Favoris du profil (clés « live:… », « movie:… », « series:… »). */
+  var favorites by mutableStateOf<Set<String>>(emptySet())
 
   /** Fraction regardée d'un film ("movie:<id>") ou d'une série ("series:<id>", dernier épisode vu) ; null si rien ou terminé. */
   fun watched(key: String): Float? {

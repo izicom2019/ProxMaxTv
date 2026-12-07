@@ -94,6 +94,12 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   var panel by remember { mutableStateOf(false) }
   var aspect by remember { mutableStateOf(AspectMode.AUTO) }
   var speed by remember { mutableStateOf(1f) }
+  // Direct « comme une télé » : liste des chaînes (OK) et bandeau d'info au changement de chaîne
+  var chList by remember(item.key) { mutableStateOf(false) }
+  var banner by remember(item.key) { mutableStateOf(item.isLive) }
+  var bannerTick by remember(item.key) { mutableStateOf(0) }
+  LaunchedEffect(item.key, bannerTick) { if (item.isLive && banner) { delay(4_000); banner = false } }
+  androidx.activity.compose.BackHandler(enabled = chList) { chList = false }
   // Une vidéo démarre : la musique s'arrête
   LaunchedEffect(Unit) { state.audio.pause() }
   var autoQuality by remember { mutableStateOf(com.izicom.promax.player.StreamQuality.current != com.izicom.promax.data.model.Quality.HIGH) }
@@ -243,6 +249,8 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
           .focusable()
           .onPreviewKeyEvent { ev ->
             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            // Liste des chaînes ouverte : c'est elle qui reçoit les touches
+            if (chList) return@onPreviewKeyEvent false
             // La touche Retour n'est jamais consommée ici : elle doit fermer le lecteur
             if (ev.key == Key.Back || ev.key == Key.Escape) return@onPreviewKeyEvent false
             val e = engine
@@ -259,8 +267,13 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
               else ->
                   if (!overlay) {
                     when (ev.key) {
-                      Key.DirectionLeft -> { if (!item.isLive) e?.let { it.seekTo(it.positionMs - SEEK_MS) }; wake(); true }
-                      Key.DirectionRight -> { if (!item.isLive) e?.let { it.seekTo(it.positionMs + SEEK_MS) }; wake(); true }
+                      // Direct : OK = liste des chaînes du bouquet, ◀/▶ = bandeau d'info
+                      Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (item.isLive) chList = true else wake(); true }
+                      Key.DirectionLeft, Key.DirectionRight -> {
+                        if (item.isLive) { banner = true; bannerTick++ }
+                        else e?.let { it.seekTo(it.positionMs + if (ev.key == Key.DirectionLeft) -SEEK_MS else SEEK_MS) }
+                        if (!item.isLive) wake(); true
+                      }
                       // Direct : ↑/↓ change de chaîne, contrôles masqués
                       Key.DirectionUp -> { if (item.isLive) zapChannel(state, item.key, -1) else wake(); true }
                       Key.DirectionDown -> { if (item.isLive) zapChannel(state, item.key, 1) else wake(); true }
@@ -283,7 +296,12 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
       )
     }
 
-    if (overlay) {
+    // Direct : bandeau d'info et liste des chaînes
+    val liveChannel = if (item.isLive) channelOf(state, item.key) else null
+    if (liveChannel != null && banner && !chList) LiveBanner(state, liveChannel, Modifier.align(Alignment.BottomCenter))
+    if (item.isLive && chList) LiveChannelList(state, item.key) { chList = false }
+
+    if (overlay && !(item.isLive && (chList || banner))) {
       Controls(
           route, playing, position, duration, decoder, useVlc == true,
           onPlayPause = { engine?.let { if (it.isPlaying) it.pause() else it.resume() } },

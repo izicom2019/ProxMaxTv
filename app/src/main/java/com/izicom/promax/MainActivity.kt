@@ -59,6 +59,10 @@ class MainActivity : ComponentActivity() {
           val id = state.profile?.id ?: return@LaunchedEffect
           state.repo.store.progress(id).collect { state.progress = it }
         }
+        LaunchedEffect(state.profile?.id) {
+          val id = state.profile?.id ?: return@LaunchedEffect
+          state.repo.store.favorites(id).collect { state.favorites = it }
+        }
         val audioOn = state.audio.queue.isNotEmpty()
         val video = state.current is Route.Player || state.current is Route.Trailer
         Box(

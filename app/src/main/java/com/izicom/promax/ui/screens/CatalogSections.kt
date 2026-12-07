@@ -212,8 +212,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   }
 }
 
-/** Identifiant du bouquet virtuel « ★ Favoris ». */
-private const val FAV = "__favoris__"
+private const val FAV = LIVE_FAV
 
 @Composable
 private fun CatLine(
