@@ -1,6 +1,8 @@
 package com.izicom.promax
 
 import android.os.Bundle
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
@@ -37,7 +39,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     val app = application as ProMaxApp
     setContent {
-      ProMaxTheme {
+      ProMaxTheme { TvCanvas {
         val state = remember { AppState(app) }
         // Vérifie les mises à jour GitHub une fois au lancement, sans bloquer l'app
         LaunchedEffect(Unit) { state.pendingUpdate = app.updater.check() }
@@ -96,6 +98,23 @@ class MainActivity : ComponentActivity() {
           }
         }
       }
+      }
+    }
+  }
+}
+
+/**
+ * Toile de référence 1280 × 720 (16:9), mise à l'échelle sur tout écran (720p, 1080p, 4K, densités variées) :
+ * la mise en page est identique sur LDPlayer et sur la télé, sans débordement.
+ */
+@androidx.compose.runtime.Composable
+private fun TvCanvas(content: @androidx.compose.runtime.Composable () -> Unit) {
+  androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+    val scale = kotlin.math.min(constraints.maxWidth / 1280f, constraints.maxHeight / 720f)
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(scale, 1f),
+    ) {
+      Box(Modifier.align(androidx.compose.ui.Alignment.Center).size(1280.dp, 720.dp)) { content() }
     }
   }
 }

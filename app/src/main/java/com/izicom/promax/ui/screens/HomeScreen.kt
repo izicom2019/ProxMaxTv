@@ -1,6 +1,11 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package com.izicom.promax.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -73,6 +78,8 @@ fun HomeScreen(state: AppState) {
   fun setSection(v: Section) { state.homeSection = v.name }
   // Télécommande : le focus démarre sur l'onglet actif du menu
   val navFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+  // Contenu de la rubrique : cible de ▼ depuis le menu (1er élément sélectionnable)
+  val contentFocus = remember { androidx.compose.ui.focus.FocusRequester() }
   LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { navFocus.requestFocus() } }
   // Retour depuis une rubrique : revient à l'Accueil avant de quitter l'app
   androidx.activity.compose.BackHandler(enabled = section != Section.HOME) {
@@ -81,6 +88,7 @@ fun HomeScreen(state: AppState) {
     runCatching { navFocus.requestFocus() }
   }
   Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().focusRequester(contentFocus).focusGroup()) {
     when (section) {
       Section.HOME -> HomeSection(state)
       Section.LIVE -> LiveSection(state, onGuide = { setSection(Section.GUIDE) })
@@ -93,6 +101,7 @@ fun HomeScreen(state: AppState) {
       Section.SEARCH -> SearchSection(state)
       Section.SETTINGS -> SettingsSection(state)
     }
+    }
     TopNav(
         items = NAV,
         label = { it.label },
@@ -102,6 +111,7 @@ fun HomeScreen(state: AppState) {
         onSettings = { setSection(Section.SETTINGS) },
         avatar = state.profile?.avatar ?: 0,
         currentFocus = navFocus,
+        contentFocus = contentFocus,
         extra = if (state.audio.queue.isNotEmpty()) ({ com.izicom.promax.ui.components.NowPlayingPill(state) }) else null,
     )
   }
@@ -166,7 +176,7 @@ private fun HomeSection(state: AppState) {
     if (resume.isNotEmpty()) item {
       Column {
         SectionTitle("Continuer à regarder")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
+        LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(resume.distinctBy { it.key }, key = { it.key }) { r ->
             LandscapeCard(
                 title = r.title,
@@ -180,18 +190,20 @@ private fun HomeSection(state: AppState) {
         }
       }
     }
-    if (channels.isNotEmpty()) item {
+    // Chaînes favorites (★ dans TV en direct) ; rangée absente s'il n'y en a pas
+    val favChannels = channels.filter { "live:${it.id}" in favorites }
+    if (favChannels.isNotEmpty()) item {
       Column {
-        SectionTitle("Chaînes en direct")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
-          items(channels.take(30)) { c -> ChannelChip(c) { playChannel(state, c) } }
+        SectionTitle("Mes chaînes favorites")
+        LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
+          items(favChannels, key = { it.id }) { c -> ChannelChip(c) { playChannel(state, c) } }
         }
       }
     }
     if (movies.isNotEmpty()) item {
       Column {
         SectionTitle("Nouveautés films")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
+        LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(movies.take(40)) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year, width = 140.dp, height = 206.dp) }
         }
       }
@@ -199,7 +211,7 @@ private fun HomeSection(state: AppState) {
     if (series.isNotEmpty()) item {
       Column {
         SectionTitle("Séries")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
+        LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(series.take(40)) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year, width = 140.dp, height = 206.dp) }
         }
       }
@@ -224,7 +236,7 @@ private fun MyListSection(state: AppState) {
     if (favSeries.isEmpty() && favMovies.isEmpty()) {
       Text("Votre liste est vide. Ajoutez des films et des séries avec le bouton « Ma liste ».", color = Pm.Soft)
     }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)) {
+    LazyRow(modifier = Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)) {
       items(favSeries) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = "Série", width = 140.dp, height = 206.dp) }
       items(favMovies) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = "Film", width = 140.dp, height = 206.dp) }
     }

@@ -2,6 +2,7 @@ package com.izicom.promax.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -126,6 +127,8 @@ fun <T> TopNav(
     modifier: Modifier = Modifier,
     currentFocus: androidx.compose.ui.focus.FocusRequester? = null,
     extra: (@Composable () -> Unit)? = null,
+    /** ▼ depuis n'importe quel élément du menu : va directement au contenu de la page. */
+    contentFocus: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
   // Bandeau opaque en dégradé : le contenu qui défile passe dessous sans se mélanger au menu
   Row(
@@ -133,7 +136,8 @@ fun <T> TopNav(
           .fillMaxWidth()
           .height(96.dp)
           .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Pm.Bg, 0.7f to Pm.Bg.copy(alpha = 0.92f), 1f to Color.Transparent))
-          .padding(start = 40.dp, end = 40.dp, bottom = 16.dp),
+          .padding(start = 40.dp, end = 40.dp, bottom = 16.dp)
+          .then(if (contentFocus != null) Modifier.focusProperties { down = contentFocus } else Modifier),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {

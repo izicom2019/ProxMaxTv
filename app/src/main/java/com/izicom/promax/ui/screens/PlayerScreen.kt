@@ -98,6 +98,10 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   LaunchedEffect(Unit) { state.audio.pause() }
   var autoQuality by remember { mutableStateOf(com.izicom.promax.player.StreamQuality.current != com.izicom.promax.data.model.Quality.HIGH) }
   var qualityTouched by remember { mutableStateOf(false) }
+  // Favori (chaînes en direct) : ligne dans le panneau Menu
+  val favProfile = state.profile?.id ?: "p1"
+  val favSet by state.repo.store.favorites(favProfile).collectAsState(initial = emptySet())
+  val favScope = rememberCoroutineScope()
   var boost by remember { mutableStateOf(100) }
   var tracksVersion by remember { mutableIntStateOf(0) }
   var ended by remember { mutableStateOf(false) }
@@ -311,6 +315,8 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
             autoQuality = autoQuality,
             boost = boost,
             onAutoQuality = { qualityTouched = true; autoQuality = it },
+            favorite = if (item.isLive) item.key in favSet else null,
+            onFavorite = { favScope.launch { state.repo.store.toggleFavorite(favProfile, item.key) } },
             onBoost = { boost = it },
             vlc = useVlc == true,
             onAspect = { m -> aspect = m; scope.launch { state.repo.store.setAspect(route.aspectKey, m) } },
@@ -412,6 +418,8 @@ private fun TracksPanel(
     autoQuality: Boolean,
     boost: Int,
     onAutoQuality: (Boolean) -> Unit,
+    favorite: Boolean?,
+    onFavorite: () -> Unit,
     onBoost: (Int) -> Unit,
     vlc: Boolean,
     onAspect: (AspectMode) -> Unit,
@@ -447,6 +455,9 @@ private fun TracksPanel(
       }
       PanelRow("Vitesse") {
         listOf(0.75f, 1f, 1.25f, 1.5f).forEach { s -> Chip(if (s == 1f) "1×" else "${s}×".replace('.', ','), s == speed, { onSpeed(s) }) }
+      }
+      if (favorite != null) PanelRow("Favoris") {
+        Chip(if (favorite) "★ Retirer des favoris" else "☆ Ajouter aux favoris", favorite, onFavorite)
       }
       PanelRow("Qualité") {
         Chip("Auto (selon le débit)", autoQuality, { onAutoQuality(true) })

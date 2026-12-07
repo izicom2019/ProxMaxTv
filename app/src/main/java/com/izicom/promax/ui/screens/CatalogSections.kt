@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +80,25 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   val cats = state.repo.visibleCategories(state.repo.catalog.liveCategories, kids)
   val allowed = cats.map { it.id }.toSet()
   var cat by state::liveCat
-  val channels = state.repo.catalog.channels.filter { (cat == null && it.categoryId in allowed) || it.categoryId == cat }
+  // Chaînes favorites du profil (clé « live:<id> » dans les favoris)
+  val profileId = state.profile?.id ?: "p1"
+  val favorites by state.repo.store.favorites(profileId).collectAsState(initial = emptySet())
+  val favIds = favorites.filter { it.startsWith("live:") }.map { it.removePrefix("live:") }.toSet()
+  val scope = androidx.compose.runtime.rememberCoroutineScope()
+  var toast by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2_000); toast = null } }
+  fun toggleFav(c: Channel) {
+    val was = c.id in favIds
+    scope.launch { state.repo.store.toggleFavorite(profileId, "live:${c.id}") }
+    toast = if (was) "${c.name} retirée des favoris" else "★ ${c.name} ajoutée aux favoris"
+  }
+  val channels = state.repo.catalog.channels.filter {
+    when (cat) {
+      FAV -> it.id in favIds && it.categoryId in allowed
+      null -> it.categoryId in allowed
+      else -> it.categoryId == cat
+    }
+  }
   var focused by state::liveFocused
   val current = focused ?: channels.firstOrNull()
   var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
@@ -96,6 +115,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
     Glass(Modifier.width(250.dp).fillMaxHeight(), padding = 10.dp) {
       LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // Total = chaînes des bouquets visibles (bouquets masqués et contrôle parental exclus)
+        if (favIds.isNotEmpty()) item { CatLine("★ Favoris", cat == FAV, state.repo.catalog.channels.count { it.id in favIds && it.categoryId in allowed }) { cat = FAV } }
         item { CatLine("Toutes les chaînes", cat == null, state.repo.catalog.channels.count { it.categoryId in allowed }) { cat = null } }
         items(cats) { c -> CatLine(c.name, cat == c.id, state.repo.catalog.channels.count { it.categoryId == c.id }) { cat = c.id } }
       }
@@ -103,7 +123,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
     // Chaînes
     Glass(Modifier.width(460.dp).fillMaxHeight(), padding = 10.dp) {
       Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(cats.firstOrNull { it.id == cat }?.name ?: "Toutes les chaînes", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(if (cat == FAV) "★ Favoris" else cats.firstOrNull { it.id == cat }?.name ?: "Toutes les chaînes", style = MaterialTheme.typography.titleLarge, maxLines = 1)
         Text("${channels.size} chaînes", color = Pm.Muted)
       }
       LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -115,6 +135,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
               modifier = Modifier.fillMaxWidth().height(62.dp).onFocusChanged { if (it.isFocused) focused = c },
               color = if (current?.id == c.id) Color(0x1FFFFFFF) else Color.Transparent,
               focusScale = 1.02f,
+              onLongClick = { toggleFav(c) }, // appui long sur OK = favori
           ) {
             Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
               Text("${c.number}", color = Pm.Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(32.dp))
@@ -123,6 +144,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
                 else Text(c.name.take(4).uppercase(), style = MaterialTheme.typography.labelMedium)
               }
               Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f))
+              if (c.id in favIds) Text("★", color = Pm.RedText)
               if (c.catchupDays > 0) Text("Revoir", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
             }
           }
@@ -148,11 +170,16 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           PillButton("Regarder", icon = PmIcons.Play, primary = true, height = 44.dp, onClick = { current?.let { playChannel(state, it) } })
           PillButton("Guide TV", icon = PmIcons.Guide, height = 44.dp, onClick = onGuide)
+          current?.let { c -> PillButton(if (c.id in favIds) "★ Favori" else "☆ Favori", primary = false, height = 44.dp, onClick = { toggleFav(c) }) }
         }
+        toast?.let { Text(it, color = Pm.RedText, style = MaterialTheme.typography.labelMedium) }
       }
     }
   }
 }
+
+/** Identifiant du bouquet virtuel « ★ Favoris ». */
+private const val FAV = "__favoris__"
 
 @Composable
 private fun CatLine(name: String, selected: Boolean, count: Int, onClick: () -> Unit) {

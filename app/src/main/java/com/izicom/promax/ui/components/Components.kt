@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,7 @@ fun TvBox(
     color: Color = Pm.Raised,
     focusedColor: Color = Pm.Focus,
     focusScale: Float = 1.05f,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
   val source = remember { MutableInteractionSource() }
@@ -66,7 +68,11 @@ fun TvBox(
               .clip(shape)
               .background(if (focused) focusedColor else color)
               .border(3.dp, if (focused) Pm.Text else Color.Transparent, shape)
-              .clickable(interactionSource = source, indication = null, onClick = onClick),
+              // Appui long sur OK (télécommande) ou long toucher : action secondaire (ex. favori)
+              .then(
+                  if (onLongClick == null) Modifier.clickable(interactionSource = source, indication = null, onClick = onClick)
+                  else Modifier.combinedClickable(interactionSource = source, indication = null, onClick = onClick, onLongClick = onLongClick)
+              ),
   ) {
     content(focused)
   }
