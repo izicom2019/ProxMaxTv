@@ -52,6 +52,8 @@ fun MovieScreen(state: AppState, movie: Movie) {
   var full by remember(movie.id) { mutableStateOf(movie) }
   var error by remember { mutableStateOf<String?>(null) }
   // Bande-annonce préparée dès l'ouverture de la fiche : l'appui la lance tout de suite
+  val trailerFocus = remember { FocusRequester() }
+  var fromTrailer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
   var trailerIds by remember { mutableStateOf<List<String>?>(null) }
   var wantTrailer by remember { mutableStateOf(false) }
   LaunchedEffect(full.trailer, full.title) { trailerIds = com.izicom.promax.data.remote.Trailer.quickIds(full.title, full.year, full.trailer) }
@@ -83,8 +85,6 @@ fun MovieScreen(state: AppState, movie: Movie) {
     }
   }
 
-  val trailerFocus = remember { FocusRequester() }
-  var fromTrailer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
   LaunchedEffect(Unit) { runCatching { if (fromTrailer) trailerFocus.requestFocus() else playFocus.requestFocus() } }
 
   Backdrop(full.backdrop ?: movie.poster, fallback = movie.id.hashCode(), scrim = Scrim.LEFT)
