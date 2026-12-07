@@ -52,7 +52,7 @@ object AudioSource {
   /** Adresses candidates de json.server.php à partir de l'hôte fourni. */
   private fun bases(host: String): List<String> {
     val h = host.trim().substringBefore("json.server.php").let { if (it.endsWith("/")) it else "$it/" }
-    return if (h.trimEnd('/').endsWith("server")) listOf(h) else listOf(h, h + "server/")
+    return if (h.trimEnd('/').endsWith("server")) listOf(h) else listOf(h + "server/")
   }
 
   private suspend fun fetch(url: String): JsonElement? = withContext(Dispatchers.IO) {
@@ -63,7 +63,17 @@ object AudioSource {
 
   private suspend fun server(quran: Boolean, force: Boolean = false): Server? = lock.withLock {
     if (!force) servers[quran]?.let { return@withLock it }
-    val c = config() ?: return@withLock null
+    // Le compte audio est (re)créé par le back-office à l'appel de mp3Config : il peut ne pas être
+    // encore actif. On retente avec de nouveaux identifiants et une attente croissante.
+    for (round in 0..3) {
+      if (round > 0) { config = null; kotlinx.coroutines.delay(2_000L * round) }
+      handshake(quran)?.let { return@withLock it }
+    }
+    null
+  }
+
+  private suspend fun handshake(quran: Boolean): Server? {
+    val c = config() ?: return null
     val host = if (quran) c.quran.ifBlank { c.music } else c.music.ifBlank { c.quran }
     for (base in bases(host)) {
       val ts = System.currentTimeMillis() / 1000
@@ -71,11 +81,11 @@ object AudioSource {
       val url = "${base}json.server.php?action=handshake&user=${enc(c.user)}&auth=$auth&timestamp=$ts&version=350001"
       val o = fetch(url) as? JsonObject ?: continue
       val token = o.str("auth")
-      if (token.isNotBlank()) return@withLock Server(base, token).also { servers[quran] = it }
+      if (token.isNotBlank()) return Server(base, token).also { servers[quran] = it }
       lastError = "Connexion audio refusée (${base}, utilisateur « ${c.user} », mot de passe ${c.pass.length} car.) : ${o.toString().take(160)}"
     }
     if (lastError.isBlank()) lastError = "Serveur audio injoignable ($host)"
-    null
+    return null
   }
 
   private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
