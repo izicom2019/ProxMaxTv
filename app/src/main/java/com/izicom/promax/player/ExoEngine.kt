@@ -128,6 +128,11 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
 
           override fun onTracksChanged(tracks: Tracks) = listener.onTracksChanged()
 
+          override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            enhancer?.release(); enhancer = null
+            applyBoost()
+          }
+
           override fun onPlayerError(error: PlaybackException) {
             // Jusqu'à 6 reconnexions silencieuses avant d'afficher une erreur
             if (recoverable(error) && retries < 6) {
@@ -183,6 +188,35 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
         }
   }
 
+  override fun setAutoQuality(auto: Boolean) {
+    val b = selector.buildUponParameters()
+    if (auto) b.setForceHighestSupportedBitrate(false).clearVideoSizeConstraints().setMaxVideoBitrate(Int.MAX_VALUE)
+    else b.setForceHighestSupportedBitrate(true)
+    selector.setParameters(b)
+  }
+
+  /** Booster : LoudnessEnhancer Android sur la sortie audio du lecteur. */
+  private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
+  private var boost = 100
+
+  override fun setBoost(percent: Int) {
+    boost = percent
+    applyBoost()
+  }
+
+  private fun applyBoost() {
+    val session = player.audioSessionId
+    if (session == C.AUDIO_SESSION_ID_UNSET || session == 0) return
+    runCatching {
+      if (boost <= 100) { enhancer?.enabled = false; return }
+      val e = enhancer ?: android.media.audiofx.LoudnessEnhancer(session).also { enhancer = it }
+      // gain en millibels : 150 % ≈ +3,5 dB, 200 % ≈ +6 dB, 300 % ≈ +9,5 dB
+      val mb = (2000 * kotlin.math.log10(boost / 100.0)).toInt()
+      e.setTargetGain(mb)
+      e.enabled = true
+    }
+  }
+
   override fun setSpeed(speed: Float) {
     player.playbackParameters = PlaybackParameters(speed)
   }
@@ -222,6 +256,7 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
 
   override fun release() {
     handler.removeCallbacksAndMessages(null)
+    runCatching { enhancer?.release() }
     view?.player = null
     player.release()
   }

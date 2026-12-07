@@ -36,4 +36,21 @@ object Trailer {
       Http.client.newCall(okhttp3.Request.Builder().url(url).header("Range", "bytes=0-1").build()).execute().use { it.isSuccessful }
     }.getOrDefault(false)
   }
+
+  /**
+   * Bande-annonce en français : recherche « titre année bande annonce VF » sur YouTube
+   * et prend la première vidéo. null si rien trouvé (on garde alors celle du serveur).
+   */
+  suspend fun frenchId(title: String, year: String?): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    runCatching {
+      val q = java.net.URLEncoder.encode("$title ${year.orEmpty()} bande annonce VF".trim(), "UTF-8")
+      val req = okhttp3.Request.Builder()
+          .url("https://www.youtube.com/results?search_query=$q&hl=fr&gl=FR")
+          .header("Accept-Language", "fr-FR,fr;q=0.9")
+          .header("Cookie", "CONSENT=YES+cb; SOCS=CAI") // évite la page de consentement européenne
+          .build()
+      val html = Http.client.newCall(req).execute().use { it.body.string() }
+      Regex("\"videoId\":\"([A-Za-z0-9_-]{11})\"").find(html)?.groupValues?.get(1)
+    }.getOrNull()
+  }
 }

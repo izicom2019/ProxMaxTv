@@ -188,11 +188,9 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
       LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(tabs) { c -> Chip(splitLang(c).second, c.id == tabId, { tab = c.id }) } }
     }
 
-    if (serie) {
-      PagedGrid(state, tabId, title, serie = true)
-    } else {
-      PagedGrid(state, tabId, title, serie = false)
-    }
+    var filter by rememberSaveable(title) { mutableStateOf(VodFilter()) }
+    FilterBar(filter) { filter = it }
+    PagedGrid(state, tabId, title, serie, filter)
   }
 }
 
@@ -201,39 +199,50 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
  * quand on arrive près du bas (télécommande ou défilement), jusqu'à une page vide.
  */
 @Composable
-private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boolean) {
+private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boolean, filter: VodFilter) {
   val src = state.repo.source
-  val list = remember(tabId) { androidx.compose.runtime.mutableStateListOf<Any>() }
-  var page by remember(tabId) { mutableStateOf(0) }
-  var loading by remember(tabId) { mutableStateOf(false) }
-  var end by remember(tabId) { mutableStateOf(false) }
-  val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+  val cache = remember(tabId) { state.vodCache.getOrPut("${if (serie) "s" else "m"}:$tabId") { AppState.VodPage() } }
+  val list = cache.items
+  var page by cache::page
+  var loading by cache::loading
+  var end by cache::end
+  val grid = cache.grid
   val scope = androidx.compose.runtime.rememberCoroutineScope()
 
   fun loadMore() {
     if (loading || end || tabId == null || src == null) return
     loading = true
     scope.launch {
-      val next = page + 1
-      val got: List<Any> = runCatching { if (serie) src.seriesPage(tabId, next) else src.moviesPage(tabId, next) }.getOrDefault(emptyList())
-      val known = list.map { key(it) }.toHashSet()
-      // le serveur renvoie parfois deux fois le même titre (dans une page ou d'une page à l'autre)
-      val fresh = got.distinctBy { key(it) }.filter { key(it) !in known }
-      if (fresh.isEmpty()) end = true else { list.addAll(fresh); page = next }
-      loading = false
+      try {
+        val next = page + 1
+        val got: List<Any> = try {
+          if (serie) src.seriesPage(tabId, next) else src.moviesPage(tabId, next)
+        } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { emptyList() }
+        val known = list.map { key(it) }.toHashSet()
+        // le serveur renvoie parfois deux fois le même titre (dans une page ou d'une page à l'autre)
+        val fresh = got.distinctBy { key(it) }.filter { key(it) !in known }
+        if (fresh.isEmpty()) end = true else { list.addAll(fresh); page = next }
+      } finally {
+        loading = false
+      }
     }
   }
-  LaunchedEffect(tabId) { loadMore() }
+  LaunchedEffect(tabId) { if (list.isEmpty()) loadMore() }
   // Près du bas (12 dernières affiches) → page suivante
   val nearEnd by remember(tabId) {
     androidx.compose.runtime.derivedStateOf {
       val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-      list.isNotEmpty() && last >= list.size - 12
+      shown.isNotEmpty() && last >= shown.size - 12
     }
   }
   LaunchedEffect(nearEnd, page) { if (nearEnd) loadMore() }
 
+  // Filtres appliqués aux titres chargés ; s'il en reste peu, on charge d'autres pages
+  val shown = remember(filter, list.size) { applyFilter(list, filter) }
+  LaunchedEffect(filter, list.size, end, loading) { if (filter.active && shown.size < 30 && !end && !loading) loadMore() }
+
   if (list.isEmpty()) { if (!end) LoadingVod() else EmptyVod(state, title); return }
+  if (shown.isEmpty()) { Text(if (end) "Aucun titre ne correspond aux filtres." else "Recherche de titres correspondants…", color = Pm.Soft); return }
   LazyVerticalGrid(
       state = grid,
       columns = GridCells.Adaptive(150.dp),
@@ -241,14 +250,82 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
       horizontalArrangement = Arrangement.spacedBy(18.dp),
       verticalArrangement = Arrangement.spacedBy(22.dp),
   ) {
-    items(list.size, key = { key(list[it]) }) { i ->
-      when (val it = list[i]) {
+    items(shown.size, key = { key(shown[it]) }) { i ->
+      when (val it = shown[i]) {
         is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { state.go(Route.SeriesDetail(it)) }, subtitle = it.year, width = 140.dp, height = 200.dp)
         is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { state.go(Route.MovieDetail(it)) }, subtitle = it.year, width = 140.dp, height = 200.dp)
       }
     }
     if (loading) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { LoadingVod() }
   }
+}
+
+/** Filtres Films/Séries. */
+data class VodFilter(val year: Int = 0, val rating: Int = 0, val sort: Int = 0) : java.io.Serializable {
+  val active get() = year != 0 || rating != 0
+}
+
+private val YEARS = listOf("Toutes années", "2026", "2025", "2024", "2020–2023", "2010–2019", "Avant 2010")
+private val RATINGS = listOf("Toutes notes", "7+", "8+")
+private val SORTS = listOf("Ordre du serveur", "Plus récents", "Mieux notés", "A → Z")
+
+@Composable
+private fun FilterBar(f: VodFilter, onChange: (VodFilter) -> Unit) {
+  LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(end = 24.dp)) {
+    item { FilterChip("Année", YEARS, f.year) { onChange(f.copy(year = it)) } }
+    item { FilterChip("Note", RATINGS, f.rating) { onChange(f.copy(rating = it)) } }
+    item { FilterChip("Tri", SORTS, f.sort) { onChange(f.copy(sort = it)) } }
+    if (f.active || f.sort != 0) item { Chip("✕ Effacer", false, { onChange(VodFilter()) }) }
+  }
+}
+
+/** Puce qui passe à l'option suivante à chaque appui (simple à la télécommande). */
+@Composable
+private fun FilterChip(label: String, options: List<String>, sel: Int, onSel: (Int) -> Unit) {
+  Chip(if (sel == 0) "$label ▾" else "$label : ${options[sel]}", sel != 0, { onSel((sel + 1) % options.size) })
+}
+
+private fun yearOf(o: Any): Int? = when (o) {
+  is com.izicom.promax.data.model.Movie -> o.year
+  is com.izicom.promax.data.model.Series -> o.year
+  else -> null
+}?.take(4)?.toIntOrNull()
+
+private fun rateOf(o: Any): Double? = when (o) {
+  is com.izicom.promax.data.model.Movie -> o.rating
+  is com.izicom.promax.data.model.Series -> o.rating
+  else -> null
+}?.replace(',', '.')?.toDoubleOrNull()
+
+private fun titleOf(o: Any): String = when (o) {
+  is com.izicom.promax.data.model.Movie -> o.title
+  is com.izicom.promax.data.model.Series -> o.title
+  else -> ""
+}
+
+private fun applyFilter(list: List<Any>, f: VodFilter): List<Any> {
+  var l = list.filter { o ->
+    val y = yearOf(o)
+    val yearOk = when (f.year) {
+      0 -> true
+      1 -> y == 2026
+      2 -> y == 2025
+      3 -> y == 2024
+      4 -> y != null && y in 2020..2023
+      5 -> y != null && y in 2010..2019
+      else -> y != null && y < 2010
+    }
+    val r = rateOf(o)
+    val rateOk = when (f.rating) { 0 -> true; 1 -> r != null && r >= 7; else -> r != null && r >= 8 }
+    yearOk && rateOk
+  }
+  l = when (f.sort) {
+    1 -> l.sortedByDescending { yearOf(it) ?: 0 }
+    2 -> l.sortedByDescending { rateOf(it) ?: 0.0 }
+    3 -> l.sortedBy { titleOf(it).lowercase() }
+    else -> l
+  }
+  return l
 }
 
 private fun key(o: Any): String = when (o) {

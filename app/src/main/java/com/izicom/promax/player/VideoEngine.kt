@@ -34,5 +34,9 @@ interface VideoEngine {
   fun subtitleTracks(): List<Track>
   /** null = désactiver les sous-titres. */
   fun selectSubtitle(id: String?)
+  /** Qualité adaptative au débit (Auto) ou meilleure qualité forcée. */
+  fun setAutoQuality(auto: Boolean) {}
+  /** Booster de volume en % (100 = normal). */
+  fun setBoost(percent: Int) {}
   fun release()
 }

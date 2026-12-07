@@ -81,7 +81,7 @@ object AudioSource {
       val o = fetch(url) as? JsonObject ?: continue
       val token = o.str("auth")
       if (token.isNotBlank()) return Server(base, token).also { servers[quran] = it }
-      lastError = "Connexion audio refusée (${base}, utilisateur « ${c.user} », mot de passe ${c.pass.length} car.) : ${o.toString().take(160)}"
+      lastError = "Connexion audio refusée (${base}, utilisateur « ${c.user} », mot de passe ${c.pass.length} car. ${c.pass.take(1)}…${c.pass.takeLast(1)}) : ${o.toString().take(160)}"
     }
     if (lastError.isBlank()) lastError = "Serveur audio injoignable ($host)"
     return null

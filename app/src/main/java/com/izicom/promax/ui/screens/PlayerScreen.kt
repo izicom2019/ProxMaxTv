@@ -2,6 +2,8 @@ package com.izicom.promax.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -92,6 +94,9 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   var panel by remember { mutableStateOf(false) }
   var aspect by remember { mutableStateOf(AspectMode.AUTO) }
   var speed by remember { mutableStateOf(1f) }
+  var autoQuality by remember { mutableStateOf(com.izicom.promax.player.StreamQuality.current != com.izicom.promax.data.model.Quality.HIGH) }
+  var qualityTouched by remember { mutableStateOf(false) }
+  var boost by remember { mutableStateOf(100) }
   var tracksVersion by remember { mutableIntStateOf(0) }
   var ended by remember { mutableStateOf(false) }
   var engine by remember { mutableStateOf<VideoEngine?>(null) }
@@ -163,6 +168,8 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
       }
       LaunchedEffect(aspect, e) { e.setAspect(aspect) }
       LaunchedEffect(speed, e) { e.setSpeed(speed) }
+      LaunchedEffect(autoQuality, e) { if (qualityTouched) e.setAutoQuality(autoQuality) }
+      LaunchedEffect(boost, e) { e.setBoost(boost) }
 
       // Cadre de l'image : 16:9 et 4:3 imposés ici pour ExoPlayer (VLC gère lui-même)
       val frame =
@@ -299,6 +306,10 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
             engine = engine,
             aspect = aspect,
             speed = speed,
+            autoQuality = autoQuality,
+            boost = boost,
+            onAutoQuality = { qualityTouched = true; autoQuality = it },
+            onBoost = { boost = it },
             vlc = useVlc == true,
             onAspect = { m -> aspect = m; scope.launch { state.repo.store.setAspect(route.aspectKey, m) } },
             onSpeed = { speed = it },
@@ -396,6 +407,10 @@ private fun TracksPanel(
     engine: VideoEngine?,
     aspect: AspectMode,
     speed: Float,
+    autoQuality: Boolean,
+    boost: Int,
+    onAutoQuality: (Boolean) -> Unit,
+    onBoost: (Int) -> Unit,
     vlc: Boolean,
     onAspect: (AspectMode) -> Unit,
     onSpeed: (Float) -> Unit,
@@ -412,7 +427,8 @@ private fun TracksPanel(
   Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.align(Alignment.CenterEnd).padding(end = 48.dp).width(470.dp)
-            .background(Color(0xF20A0A0A), RoundedCornerShape(18.dp)).padding(24.dp),
+            .heightIn(max = 640.dp).background(Color(0xF20A0A0A), RoundedCornerShape(18.dp))
+            .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       PanelRow("Format d'image") {
@@ -429,6 +445,15 @@ private fun TracksPanel(
       }
       PanelRow("Vitesse") {
         listOf(0.75f, 1f, 1.25f, 1.5f).forEach { s -> Chip(if (s == 1f) "1×" else "${s}×".replace('.', ','), s == speed, { onSpeed(s) }) }
+      }
+      PanelRow("Qualité") {
+        Chip("Auto (selon le débit)", autoQuality, { onAutoQuality(true) })
+        Chip("Maximale", !autoQuality, { onAutoQuality(false) })
+      }
+      PanelRow("Volume") {
+        (if (vlc) listOf(100, 150, 200) else listOf(100, 150, 200, 300)).forEach { b ->
+          Chip(if (b == 100) "Normal" else "+${b - 100} %", b == boost, { onBoost(b) })
+        }
       }
       PanelRow("Lecteur") {
         Chip("ExoPlayer", !vlc, { if (vlc) onEngine(false) })

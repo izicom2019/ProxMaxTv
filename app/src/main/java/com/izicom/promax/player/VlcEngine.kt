@@ -104,6 +104,11 @@ class VlcEngine(private val context: Context, private val listener: EngineListen
     player.setRate(speed)
   }
 
+  /** VLC amplifie lui-même jusqu'à 200 %. */
+  override fun setBoost(percent: Int) {
+    player.setVolume(percent.coerceIn(0, 200))
+  }
+
   override fun audioTracks(): List<Track> =
       player.audioTracks.orEmpty().filter { it.id >= 0 }.map { Track("${it.id}", it.name, it.id == player.audioTrack) }
 

@@ -38,7 +38,11 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(Unit) { state.pendingUpdate = app.updater.check() }
         BackHandler(enabled = state.stack.size > 1) { state.back() }
         Box(Modifier.fillMaxSize().background(Pm.Bg)) {
-          when (val r = state.current) {
+          // Chaque écran de la pile garde son état (rubrique, onglet, défilement) quand on revient dessus
+          val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+          val r0 = state.current
+          holder.SaveableStateProvider("${state.stack.size}:${r0::class.simpleName}") {
+          when (val r = r0) {
             Route.Splash -> SplashScreen(state)
             Route.Activation -> ActivationScreen(state)
             Route.Profiles -> ProfilesScreen(state)
@@ -47,6 +51,7 @@ class MainActivity : ComponentActivity() {
             is Route.MovieDetail -> MovieScreen(state, r.movie)
             is Route.Player -> PlayerScreen(state, r)
             is Route.Trailer -> com.izicom.promax.ui.screens.TrailerScreen(state, r.youtubeId)
+          }
           }
           // Fenêtre de mise à jour par-dessus n'importe quel écran (sauf le lecteur)
           // Rapport du dernier plantage (à envoyer en capture pour correction)

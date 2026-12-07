@@ -83,10 +83,14 @@ fun MovieScreen(state: AppState, movie: Movie) {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PmButton(if (resume != null) "Reprendre" else "Lecture", onClick = { play(false) }, primary = true, modifier = Modifier.focusRequester(playFocus))
         if (resume != null) PmButton("Depuis le début", onClick = { play(true) })
-        if (!full.trailer.isNullOrBlank()) PmButton("Bande-annonce", onClick = {
+        PmButton("Bande-annonce", onClick = {
           scope.launch {
-            val url = com.izicom.promax.data.remote.Trailer.directUrl(full.trailer)
-            if (url != null) {
+            // D'abord la bande-annonce française (VF), sinon celle fournie par le serveur
+            val fr = com.izicom.promax.data.remote.Trailer.frenchId(full.title, full.year)
+            val url = if (fr != null) null else com.izicom.promax.data.remote.Trailer.directUrl(full.trailer)
+            if (fr != null) {
+              state.go(Route.Trailer(fr))
+            } else if (url != null) {
               state.go(Route.Player(Playable("trailer:${movie.id}", full.title, "Bande-annonce", url), startMs = 0, aspectKey = "trailer", poster = full.poster))
             } else {
               // Lecteur YouTube intégré à l'app (jamais de navigateur externe)

@@ -41,6 +41,16 @@ class AppState(val app: ProMaxApp) {
   var profile by mutableStateOf<Profile?>(null)
   var pendingUpdate by mutableStateOf<Updater.Release?>(null)
 
+  /** Pages Films/Séries déjà chargées + position de défilement, gardées quand on ouvre une fiche. */
+  class VodPage {
+    val items = mutableStateListOf<Any>()
+    var page by mutableStateOf(0)
+    var end by mutableStateOf(false)
+    var loading by mutableStateOf(false)
+    val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
+  }
+  val vodCache = mutableMapOf<String, VodPage>()
+
   val current: Route get() = stack.last()
 
   fun go(r: Route) {

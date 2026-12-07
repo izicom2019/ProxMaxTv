@@ -50,7 +50,7 @@ fun TrailerScreen(state: AppState, youtubeId: String) {
       val html = """
         <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
         <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style></head>
-        <body><iframe src="https://www.youtube-nocookie.com/embed/$youtubeId?autoplay=1&rel=0&modestbranding=1&playsinline=1&controls=1"
+        <body><iframe src="https://www.youtube-nocookie.com/embed/$youtubeId?autoplay=1&rel=0&modestbranding=1&playsinline=1&controls=1&hl=fr&cc_lang_pref=fr"
         allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></body></html>
       """.trimIndent()
       // Une origine https est exigée par YouTube pour les lecteurs intégrés
