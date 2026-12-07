@@ -82,7 +82,10 @@ fun AudioSection(state: AppState, quran: Boolean) {
   var items by remember(quran, kind) { mutableStateOf<List<AudioItem>?>(null) }
   var artist by remember(quran) { mutableStateOf<AudioItem?>(null) }
   var artistAlbums by remember(quran, artist) { mutableStateOf<List<AudioItem>?>(null) }
-  var opened by remember(quran) { mutableStateOf<AudioItem?>(null) }
+  // Retour dans Audio / Coran pendant une écoute : on rouvre directement la page de lecture en cours
+  var opened by remember(quran) {
+    mutableStateOf(if (state.audio.queue.isNotEmpty() && state.audio.quran == quran) state.audio.origin else null)
+  }
   val audio = state.audio
 
   LaunchedEffect(quran, kind) { items = runCatching { AudioSource.items(quran, kind) }.getOrDefault(emptyList()) }
@@ -104,8 +107,7 @@ fun AudioSection(state: AppState, quran: Boolean) {
   var eqOpen by remember { mutableStateOf(false) }
   BackHandler(enabled = eqOpen) { eqOpen = false }
 
-  // Place pour le mini-lecteur flottant quand on n'est pas sur l'album en cours
-  val bar = audio.queue.isNotEmpty() && !isCurrent
+  val bar = false
   Backdrop(null, fallback = if (quran) 3 else 4, scrim = if (quran) Scrim.HEAVY else Scrim.LEFT)
   Column(
       Modifier.fillMaxSize().padding(start = 56.dp, top = 96.dp, end = 40.dp, bottom = if (bar) 110.dp else 24.dp),

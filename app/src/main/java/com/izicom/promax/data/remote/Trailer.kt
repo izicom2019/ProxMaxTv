@@ -38,20 +38,18 @@ object Trailer {
   }
 
   /**
-   * Liste ordonnée de vidéos YouTube à essayer, pour toujours afficher une bande-annonce :
-   * 1) françaises (VF), 2) celle du serveur, 3) anglaises, 4) toute vidéo trouvée.
-   * Le lecteur passe à la suivante si une vidéo refuse d'être lue hors de YouTube.
+   * Vidéos à essayer en premier, le plus vite possible :
+   * celle du serveur (aucune requête), sinon UNE recherche « titre année trailer ».
    */
-  suspend fun candidates(title: String, year: String?, serverRaw: String?): List<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    val y = year?.take(4).orEmpty()
-    fun q(s: String) = s.replace(Regex("\\s+"), " ").trim()
-    val out = LinkedHashSet<String>()
-    out += searchAll(q("$title $y bande annonce VF")).take(3)
-    if (out.isEmpty()) out += searchAll(q("$title bande annonce")).take(3)
-    youtubeId(serverRaw)?.let { out += it }
-    out += searchAll(q("$title $y official trailer")).take(3)
-    if (out.isEmpty()) out += searchAll(q("$title trailer")).take(3)
-    out.toList()
+  suspend fun quickIds(title: String, year: String?, serverRaw: String?): List<String> {
+    youtubeId(serverRaw)?.let { return listOf(it) }
+    return more(title, year, emptySet())
+  }
+
+  /** Recherche de secours (vidéo bloquée) : une requête, en excluant celles déjà essayées. */
+  suspend fun more(title: String, year: String?, tried: Set<String>): List<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val q = "$title ${year?.take(4).orEmpty()} trailer".replace(Regex("\\s+"), " ").trim()
+    searchAll(q).filter { it !in tried }.take(5)
   }
 
   private val ID = Regex("""(?:"videoId":"|/watch\?v=|\\u0026v=)([A-Za-z0-9_-]{11})""")

@@ -1,7 +1,6 @@
 package com.izicom.promax
 
 import android.os.Bundle
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
@@ -55,17 +54,8 @@ class MainActivity : ComponentActivity() {
         }
         val audioOn = state.audio.queue.isNotEmpty()
         val video = state.current is Route.Player || state.current is Route.Trailer
-        val miniFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-        val fm = androidx.compose.ui.platform.LocalFocusManager.current
-        val miniShown = audioOn && !video && !state.audioPageVisible
         Box(
-            Modifier.fillMaxSize().background(Pm.Bg).onKeyEvent { e ->
-              // ▼ que l'écran n'a pas utilisé (on est tout en bas) : aller sur le mini-lecteur
-              if (miniShown && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
-                if (!fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) runCatching { miniFocus.requestFocus() }
-                true
-              } else false
-            }.onPreviewKeyEvent { e ->
+            Modifier.fillMaxSize().background(Pm.Bg).onPreviewKeyEvent { e ->
               // Touches multimédia de la télécommande : pilotent la musique depuis n'importe quel écran
               if (!audioOn || video || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
               when (e.key) {
@@ -89,11 +79,9 @@ class MainActivity : ComponentActivity() {
             is Route.SeriesDetail -> SeriesScreen(state, r.series)
             is Route.MovieDetail -> MovieScreen(state, r.movie)
             is Route.Player -> PlayerScreen(state, r)
-            is Route.Trailer -> com.izicom.promax.ui.screens.TrailerScreen(state, r.youtubeIds)
+            is Route.Trailer -> com.izicom.promax.ui.screens.TrailerScreen(state, r.youtubeIds, r.title, r.year)
           }
           }
-          // Mini-lecteur musique au premier plan (masqué pendant une vidéo et sur la page de l'album en cours)
-          if (miniShown) com.izicom.promax.ui.components.MiniPlayer(state, miniFocus)
           // Fenêtre de mise à jour par-dessus n'importe quel écran (sauf le lecteur)
           // Rapport du dernier plantage (à envoyer en capture pour correction)
           var crash by remember { mutableStateOf(runCatching { java.io.File(app.filesDir, "crash.txt").takeIf { it.exists() }?.readText() }.getOrNull()) }

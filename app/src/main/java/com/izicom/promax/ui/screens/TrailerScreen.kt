@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -35,12 +36,16 @@ import com.izicom.promax.ui.theme.Pm
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun TrailerScreen(state: AppState, ids: List<String>) {
+fun TrailerScreen(state: AppState, ids: List<String>, title: String, year: String?) {
   BackHandler { state.back() }
   // Une bande-annonce démarre : la musique se met en pause
   LaunchedEffect(Unit) { state.audio.pause() }
   val context = LocalContext.current
   var failed by remember { mutableStateOf(false) }
+  var askedMore by remember { mutableStateOf(false) }
+  val scope = androidx.compose.runtime.rememberCoroutineScope()
+  val tried = remember { ids.toMutableSet() }
+  lateinit var webRef: WebView
   val web = remember {
     WebView(context).apply {
       layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -54,6 +59,19 @@ fun TrailerScreen(state: AppState, ids: List<String>) {
       }
       addJavascriptInterface(object {
         @JavascriptInterface fun fail() { post { failed = true } }
+        // Toutes les vidéos ont été refusées : une recherche de secours, puis on injecte les résultats
+        @JavascriptInterface fun more() {
+          post {
+            if (askedMore) { failed = true; return@post }
+            askedMore = true
+            scope.launch {
+              val extra = com.izicom.promax.data.remote.Trailer.more(title, year, tried)
+              tried += extra
+              if (extra.isEmpty()) failed = true
+              else webRef.evaluateJavascript("addIds([" + extra.joinToString(",") { "'" + it + "'" } + "])", null)
+            }
+          }
+        }
       }, "Android")
       // Retour géré ici une seule fois (sinon la vue web le relaie aussi à l'activité)
       setOnKeyListener { _, keyCode, event ->
@@ -69,7 +87,8 @@ fun TrailerScreen(state: AppState, ids: List<String>) {
         <body><div id="p"></div>
         <script>
           var ids=[$list], i=0, player;
-          function next(){ i++; if(i<ids.length){ player.loadVideoById(ids[i]); } else { Android.fail(); } }
+          function next(){ i++; if(i<ids.length){ player.loadVideoById(ids[i]); } else { Android.more(); } }
+          function addIds(a){ ids=ids.concat(a); if(i<ids.length){ player.loadVideoById(ids[i]); } }
           function onYouTubeIframeAPIReady(){
             player=new YT.Player('p',{width:'100%',height:'100%',videoId:ids[0],host:'https://www.youtube-nocookie.com',
               playerVars:{autoplay:1,rel:0,modestbranding:1,playsinline:1,controls:1,hl:'fr',cc_lang_pref:'fr'},
@@ -81,7 +100,7 @@ fun TrailerScreen(state: AppState, ids: List<String>) {
       """.trimIndent()
       // Une origine https est exigée par YouTube pour les lecteurs intégrés
       loadDataWithBaseURL("https://www.youtube-nocookie.com", html, "text/html", "utf-8", null)
-    }
+    }.also { webRef = it }
   }
   DisposableEffect(Unit) { onDispose { web.stopLoading(); web.loadUrl("about:blank"); web.destroy() } }
   Box(Modifier.fillMaxSize().background(Color.Black)) {

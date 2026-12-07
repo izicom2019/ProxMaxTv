@@ -101,6 +101,7 @@ fun HomeScreen(state: AppState) {
         onSettings = { setSection(Section.SETTINGS) },
         avatar = state.profile?.avatar ?: 0,
         currentFocus = navFocus,
+        extra = if (state.audio.queue.isNotEmpty()) ({ com.izicom.promax.ui.components.NowPlayingPill(state) }) else null,
     )
   }
 }

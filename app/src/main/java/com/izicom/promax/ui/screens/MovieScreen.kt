@@ -51,7 +51,22 @@ fun MovieScreen(state: AppState, movie: Movie) {
   // Fiche complète (résumé + lien de lecture) demandée au serveur à l'ouverture
   var full by remember(movie.id) { mutableStateOf(movie) }
   var error by remember { mutableStateOf<String?>(null) }
-  var trailerSearch by remember { mutableStateOf(false) }
+  // Bande-annonce préparée dès l'ouverture de la fiche : l'appui la lance tout de suite
+  var trailerIds by remember { mutableStateOf<List<String>?>(null) }
+  var wantTrailer by remember { mutableStateOf(false) }
+  LaunchedEffect(full.trailer, full.title) { trailerIds = com.izicom.promax.data.remote.Trailer.quickIds(full.title, full.year, full.trailer) }
+  LaunchedEffect(wantTrailer, trailerIds) {
+    val ids = trailerIds
+    if (!wantTrailer || ids == null) return@LaunchedEffect
+    wantTrailer = false
+    if (ids.isNotEmpty()) state.go(Route.Trailer(ids, full.title, full.year))
+    else {
+      // Dernier recours : lien vidéo direct fourni par le serveur
+      val url = com.izicom.promax.data.remote.Trailer.directUrl(full.trailer)
+      if (url != null) state.go(Route.Player(Playable("trailer:${movie.id}", full.title, "Bande-annonce", url), startMs = 0, aspectKey = "trailer", poster = full.poster))
+      else error = "Bande-annonce indisponible"
+    }
+  }
   LaunchedEffect(movie.id) { state.repo.source?.let { full = runCatching { it.movieDetails(movie) }.getOrDefault(movie) } }
 
   fun play(fromStart: Boolean) {
@@ -84,24 +99,7 @@ fun MovieScreen(state: AppState, movie: Movie) {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PmButton(if (resume != null) "Reprendre" else "Lecture", onClick = { play(false) }, primary = true, modifier = Modifier.focusRequester(playFocus))
         if (resume != null) PmButton("Depuis le début", onClick = { play(true) })
-        PmButton(if (trailerSearch) "Recherche…" else "Bande-annonce", onClick = {
-          if (trailerSearch) return@PmButton
-          trailerSearch = true
-          error = null
-          scope.launch {
-            // Toujours une bande-annonce : VF, puis serveur, puis anglaise (le lecteur saute celles qui sont bloquées)
-            val ids = com.izicom.promax.data.remote.Trailer.candidates(full.title, full.year, full.trailer)
-            if (ids.isNotEmpty()) {
-              state.go(Route.Trailer(ids))
-            } else {
-              // Dernier recours : lien vidéo direct fourni par le serveur
-              val url = com.izicom.promax.data.remote.Trailer.directUrl(full.trailer)
-              if (url != null) state.go(Route.Player(Playable("trailer:${movie.id}", full.title, "Bande-annonce", url), startMs = 0, aspectKey = "trailer", poster = full.poster))
-              else error = "Bande-annonce indisponible"
-            }
-            trailerSearch = false
-          }
-        })
+        PmButton(if (wantTrailer && trailerIds == null) "Recherche…" else "Bande-annonce", onClick = { wantTrailer = true; error = null })
         PmButton(if (key in favorites) "✓ Ma liste" else "+ Ma liste", onClick = {
           scope.launch { state.repo.store.toggleFavorite(profileId, key) }
         })

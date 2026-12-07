@@ -125,6 +125,7 @@ fun <T> TopNav(
     avatar: Int,
     modifier: Modifier = Modifier,
     currentFocus: androidx.compose.ui.focus.FocusRequester? = null,
+    extra: (@Composable () -> Unit)? = null,
 ) {
   // Bandeau opaque en dégradé : le contenu qui défile passe dessous sans se mélanger au menu
   Row(
@@ -159,6 +160,7 @@ fun <T> TopNav(
       }
     }
     Box(Modifier.weight(1f))
+    extra?.invoke()
     RoundIcon(PmIcons.Search, "Rechercher", onSearch, size = 40.dp)
     RoundIcon(PmIcons.Settings, "Paramètres", onSettings, size = 40.dp)
     Text(SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date()), style = MaterialTheme.typography.labelLarge, color = Pm.Soft, modifier = Modifier.padding(horizontal = 6.dp))
