@@ -72,7 +72,18 @@ fun LiveBanner(state: AppState, c: Channel, modifier: Modifier = Modifier) {
     }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Text(c.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-      now?.let { Text("${hhmm.format(Date(it.startMs))} – ${hhmm.format(Date(it.endMs))}  ${it.title}", color = Pm.Soft, maxLines = 1) }
+      now?.let {
+        Text(it.title, color = Pm.Text, maxLines = 1)
+        // Avancement de l'émission en cours
+        val f = ((System.currentTimeMillis() - it.startMs).toFloat() / (it.endMs - it.startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Text(hhmm.format(Date(it.startMs)), color = Pm.Soft, style = MaterialTheme.typography.labelMedium)
+          Box(Modifier.width(260.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x38FFFFFF))) {
+            Box(Modifier.fillMaxWidth(f).height(5.dp).background(Pm.Red))
+          }
+          Text(hhmm.format(Date(it.endMs)), color = Pm.Soft, style = MaterialTheme.typography.labelMedium)
+        }
+      }
       next?.let { Text("Ensuite · ${hhmm.format(Date(it.startMs))}  ${it.title}", color = Pm.Muted, maxLines = 1) }
     }
   }
@@ -83,7 +94,7 @@ fun LiveBanner(state: AppState, c: Channel, modifier: Modifier = Modifier) {
  * ▲/▼ se déplacer · OK changer de chaîne · ◀ choisir un autre bouquet · Retour fermer.
  */
 @Composable
-fun LiveChannelList(state: AppState, currentKey: String, onClose: () -> Unit) {
+fun LiveChannelList(state: AppState, currentKey: String, onOptions: () -> Unit = {}, onClose: () -> Unit) {
   var bouquets by remember { mutableStateOf(false) }
   val kids = state.profile?.kids == true
   val cats = state.repo.visibleCategories(state.repo.catalog.liveCategories, kids)
@@ -102,6 +113,8 @@ fun LiveChannelList(state: AppState, currentKey: String, onClose: () -> Unit) {
               when {
                 !bouquets && e.key == Key.DirectionLeft -> { bouquets = true; true }
                 bouquets && e.key == Key.DirectionRight -> { bouquets = false; true }
+                // ▶ sur la liste des chaînes : options (audio, image, son, favori) — utile sans touche Menu
+                !bouquets && e.key == Key.DirectionRight -> { onOptions(); true }
                 e.key == Key.Back || e.key == Key.Escape -> { if (bouquets) bouquets = false else onClose(); true }
                 else -> false
               }
@@ -109,7 +122,7 @@ fun LiveChannelList(state: AppState, currentKey: String, onClose: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(if (bouquets) "Bouquets" else title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-      Text(if (bouquets) "OK pour choisir · ▶ revenir aux chaînes" else "OK pour regarder · ◀ bouquets · Retour fermer", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
+      Text(if (bouquets) "OK pour choisir · ▶ revenir aux chaînes" else "OK regarder · ◀ bouquets · ▶ options · Retour fermer", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
       if (bouquets) {
         val entries = buildList {
           if (hasFav) add(LIVE_FAV to "★ Favoris")

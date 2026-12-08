@@ -175,6 +175,7 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
   override fun resume() = player.play()
   override fun seekTo(ms: Long) = player.seekTo(ms.coerceAtLeast(0))
   override val positionMs get() = player.currentPosition
+  override val bufferedMs get() = player.bufferedPosition
   override val durationMs get() = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
   override val isPlaying get() = player.isPlaying
 

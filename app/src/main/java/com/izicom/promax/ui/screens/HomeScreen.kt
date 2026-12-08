@@ -64,12 +64,41 @@ enum class Section(val label: String) {
   AUDIO("Audio"),
   QURAN("Coran"),
   MYLIST("Ma liste"),
+  YOUTUBE("YouTube"), // raccourci : ouvre l'application YouTube
   GUIDE("Guide TV"),
   SEARCH("Recherche"),
   SETTINGS("Paramètres"),
 }
 
-private val NAV = listOf(Section.HOME, Section.LIVE, Section.MOVIES, Section.SERIES, Section.AUDIO, Section.QURAN, Section.MYLIST)
+/** Rubriques réglables de la barre du haut, dans l'ordre d'origine (Accueil reste toujours en premier). */
+val NAV_DEFAULT = listOf(Section.LIVE, Section.MOVIES, Section.SERIES, Section.AUDIO, Section.QURAN, Section.MYLIST, Section.YOUTUBE)
+
+/** Lit la configuration enregistrée : (rubrique, affichée), dans l'ordre choisi. */
+fun parseNav(s: String): List<Pair<Section, Boolean>> {
+  val saved = s.split(',').filter { it.isNotBlank() }.mapNotNull { t ->
+    val name = t.removePrefix("-")
+    runCatching { Section.valueOf(name) }.getOrNull()?.takeIf { it in NAV_DEFAULT }?.let { it to !t.startsWith("-") }
+  }.distinctBy { it.first }
+  return saved + NAV_DEFAULT.filter { d -> saved.none { it.first == d } }.map { it to true }
+}
+
+fun formatNav(l: List<Pair<Section, Boolean>>): String = l.joinToString(",") { (s, on) -> if (on) s.name else "-${s.name}" }
+
+/** Ouvre l'application YouTube ; au retour on retombe sur l'Accueil. */
+fun openYoutube(ctx: android.content.Context, state: AppState) {
+  state.homeSection = Section.HOME.name
+  state.audio.stop()
+  val pm = ctx.packageManager
+  for (p in listOf("com.google.android.youtube.tv", "com.google.android.youtube", "com.google.android.youtube.googletv")) {
+    val i = pm.getLeanbackLaunchIntentForPackage(p) ?: pm.getLaunchIntentForPackage(p)
+    if (i != null) { runCatching { ctx.startActivity(i) }.onSuccess { return } }
+  }
+  android.widget.Toast.makeText(ctx.applicationContext, "YouTube n'est pas installé : ouverture du Play Store", android.widget.Toast.LENGTH_LONG).show()
+  val tv = pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+  val id = if (tv) "com.google.android.youtube.tv" else "com.google.android.youtube"
+  runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id"))) }
+      .onFailure { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$id"))) } }
+}
 
 @Composable
 fun HomeScreen(state: AppState) {
@@ -90,6 +119,9 @@ fun HomeScreen(state: AppState) {
     }
   }
   // Retour depuis une rubrique : revient à l'Accueil avant de quitter l'app
+  // Barre du haut choisie par le profil (Paramètres › Gérer le menu)
+  val navRaw by state.repo.store.navConfig(state.profile?.id ?: "p1").collectAsState(initial = "")
+  val nav = remember(navRaw) { listOf(Section.HOME) + parseNav(navRaw).filter { it.second }.map { it.first } }
   // Profil enfant : Paramètres protégés par le code PIN d'un profil adulte (s'il y en a un)
   val allProfiles by state.repo.store.profiles.collectAsState(initial = emptyList())
   val adultPins = allProfiles.filter { !it.kids }.mapNotNull { it.pin }.toSet()
@@ -121,7 +153,7 @@ fun HomeScreen(state: AppState) {
   Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().focusRequester(contentFocus).focusGroup()) {
     when (section) {
-      Section.HOME -> HomeSection(state)
+      Section.HOME, Section.YOUTUBE -> HomeSection(state)
       Section.LIVE -> LiveSection(state, onGuide = { setSection(Section.GUIDE) })
       Section.MOVIES -> MoviesSection(state)
       Section.SERIES -> SeriesSection(state)
@@ -135,10 +167,11 @@ fun HomeScreen(state: AppState) {
     }
     }
     TopNav(
-        items = NAV,
+        items = nav,
+        pill = { it == Section.YOUTUBE },
         label = { it.label },
         current = if (section == Section.GUIDE) Section.LIVE else section,
-        onSelect = { setSection(it) },
+        onSelect = { if (it == Section.YOUTUBE) openYoutube(ctx, state) else setSection(it) },
         onSearch = { setSection(Section.SEARCH) },
         onSettings = { openSettings() },
         avatar = state.profile?.avatar ?: 0,

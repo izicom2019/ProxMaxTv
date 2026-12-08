@@ -129,6 +129,8 @@ fun <T> TopNav(
     extra: (@Composable () -> Unit)? = null,
     /** ▼ depuis n'importe quel élément du menu : va directement au contenu de la page. */
     contentFocus: androidx.compose.ui.focus.FocusRequester? = null,
+    /** Élément affiché en grande pastille blanche (raccourci YouTube). */
+    pill: (T) -> Boolean = { false },
 ) {
   // Bandeau opaque en dégradé : le contenu qui défile passe dessous sans se mélanger au menu
   Row(
@@ -145,6 +147,22 @@ fun <T> TopNav(
     Text("ProMax", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 14.dp))
     items.forEach { item ->
       val sel = item == current
+      if (pill(item)) {
+        TvBox(
+            onClick = { onSelect(item) },
+            modifier = Modifier.padding(horizontal = 4.dp).height(42.dp),
+            shape = RoundedCornerShape(21.dp),
+            color = Color.White,
+            focusedColor = Color.White,
+            focusScale = 1.08f,
+        ) {
+          Row(Modifier.align(Alignment.Center).padding(start = 10.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            YoutubeLogo()
+            Text(label(item), style = MaterialTheme.typography.titleSmall, color = Color(0xFF0F0F0F), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+          }
+        }
+        return@forEach
+      }
       TvBox(
           onClick = { onSelect(item) },
           modifier = Modifier.height(38.dp).then(
@@ -169,6 +187,21 @@ fun <T> TopNav(
     RoundIcon(PmIcons.Settings, "Paramètres", onSettings, size = 40.dp)
     Text(SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date()), style = MaterialTheme.typography.labelLarge, color = Pm.Soft, modifier = Modifier.padding(horizontal = 6.dp))
     Avatar(avatar, Modifier.size(38.dp).clip(CircleShape))
+  }
+}
+
+/** Logo YouTube dessiné (rectangle rouge arrondi + triangle blanc). */
+@Composable
+fun YoutubeLogo(modifier: Modifier = Modifier) {
+  androidx.compose.foundation.Canvas(modifier.size(30.dp, 21.dp)) {
+    drawRoundRect(Color(0xFFFF0000), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height * 0.28f))
+    val p = androidx.compose.ui.graphics.Path().apply {
+      moveTo(size.width * 0.40f, size.height * 0.28f)
+      lineTo(size.width * 0.66f, size.height * 0.50f)
+      lineTo(size.width * 0.40f, size.height * 0.72f)
+      close()
+    }
+    drawPath(p, Color.White)
   }
 }
 

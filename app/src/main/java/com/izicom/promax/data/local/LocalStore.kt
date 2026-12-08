@@ -124,6 +124,10 @@ class LocalStore(private val context: Context) {
       update(K.aspects, aspectMap, emptyMap()) { it + (key to mode.name) }
 
   // --- Qualité d'image ---
+  // --- Barre du haut, par profil : « LIVE,MOVIES,-QURAN,… » (ordre ; « - » = masqué) ---
+  fun navConfig(profile: String): Flow<String> = context.store.data.map { it[stringPreferencesKey("nav_$profile")].orEmpty() }
+  suspend fun setNavConfig(profile: String, v: String) { context.store.edit { it[stringPreferencesKey("nav_$profile")] = v } }
+
   val quality: Flow<com.izicom.promax.data.model.Quality> = context.store.data.map { p ->
     p[K.quality]?.let { runCatching { com.izicom.promax.data.model.Quality.valueOf(it) }.getOrNull() } ?: com.izicom.promax.data.model.Quality.AUTO
   }

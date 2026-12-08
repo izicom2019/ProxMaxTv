@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -90,7 +92,8 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   // Remis à zéro à chaque changement de chaîne / d'épisode (sinon la nouvelle lecture repart à l'ancienne position)
   var position by remember(item.key) { mutableLongStateOf(route.startMs) }
   var duration by remember(item.key) { mutableLongStateOf(0L) }
-  var overlay by remember { mutableStateOf(true) }
+  // Barre de lecture (films / séries uniquement : jamais en direct)
+  var overlay by remember(item.key) { mutableStateOf(!item.isLive) }
   var lastKey by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var panel by remember { mutableStateOf(false) }
   var aspect by remember { mutableStateOf(AspectMode.AUTO) }
@@ -112,6 +115,12 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   var boost by remember { mutableStateOf(100) }
   var tracksVersion by remember { mutableIntStateOf(0) }
   var ended by remember(item.key) { mutableStateOf(false) }
+  // Avance / retour façon Netflix : position visée pendant qu'on appuie sur ◀ ▶ (null = pas en cours)
+  var scrub by remember(item.key) { mutableStateOf<Long?>(null) }
+  var scrubAt by remember { mutableLongStateOf(0L) }
+  var buffered by remember(item.key) { mutableLongStateOf(0L) }
+  // Épisode suivant : carte 30 s avant la fin ; Retour la masque
+  var nextDismissed by remember(item.key) { mutableStateOf(false) }
   var lastZap by remember { mutableLongStateOf(0L) }
   // Direct : ▲ / CH+ = chaîne suivante, ▼ / CH− = précédente (comme une télé)
   fun zap(delta: Int) {
@@ -146,7 +155,16 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
 
   fun wake() {
     lastKey = System.currentTimeMillis()
-    overlay = true
+    // Direct : pas de barre de lecture, seulement le bandeau de la chaîne
+    if (item.isLive) { banner = true; bannerTick++ } else overlay = true
+  }
+
+  fun applyScrub() {
+    val t = scrub ?: return
+    engine?.seekTo(t)
+    position = t
+    scrub = null
+    lastKey = System.currentTimeMillis()
   }
 
   // --- Création / destruction du moteur ---
@@ -209,26 +227,40 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   // Position + masquage automatique des contrôles + sauvegarde régulière
   LaunchedEffect(item.key) {
     var tick = 0
+    var stall = 0
     while (true) {
       engine?.let {
+        val before = position
         position = it.positionMs
         duration = it.durationMs
+        buffered = it.bufferedMs
+        // Flux qui ne signale pas sa fin : image figée à moins de 2,5 s de la fin pendant 3 s = terminé
+        if (!item.isLive && duration > 0 && duration - position < 2_500 && position == before) {
+          if (++stall >= 6) ended = true
+        } else stall = 0
       }
-      if (overlay && !panel && playing && System.currentTimeMillis() - lastKey > HIDE_AFTER_MS) overlay = false
+      // ◀ ▶ relâchés depuis 1,5 s : on va à la position choisie
+      if (scrub != null && System.currentTimeMillis() - scrubAt > 1_500) applyScrub()
+      if (overlay && !panel && playing && scrub == null && System.currentTimeMillis() - lastKey > HIDE_AFTER_MS) overlay = false
       if (++tick % 20 == 0) saveProgress() // toutes les 10 s
       delay(500)
     }
   }
   LaunchedEffect(message) { if (message != null) { delay(4_000); message = null } }
 
-  // Fin d'épisode : enchaînement automatique après 8 s
-  var countdown by remember(item.key) { mutableIntStateOf(8) }
-  if (ended && route.queue.isNotEmpty()) {
-    LaunchedEffect(item.key) {
-      while (countdown > 0) { delay(1_000); countdown-- }
-      goNext()
-    }
+  // Épisode suivant (comme Netflix) : carte 30 s avant la fin, lancement après 10 s
+  val hasNext = !item.isLive && route.queue.isNotEmpty()
+  val nearEnd = hasNext && duration > 60_000 && position > 0 && duration - position <= 30_000
+  val showNext = hasNext && (ended || (nearEnd && !nextDismissed))
+  var countdown by remember(item.key) { mutableIntStateOf(10) }
+  LaunchedEffect(item.key, showNext) {
+    if (!showNext) return@LaunchedEffect
+    countdown = 10
+    while (countdown > 0) { delay(1_000); countdown-- }
+    goNext()
   }
+  BackHandler(enabled = showNext && !ended && !panel) { nextDismissed = true }
+  BackHandler(enabled = scrub != null && !panel) { scrub = null }
 
   LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
     saveProgress()
@@ -258,40 +290,51 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
           .focusable()
           .onPreviewKeyEvent { ev ->
             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            // Liste des chaînes ouverte : c'est elle qui reçoit les touches
-            if (chList) return@onPreviewKeyEvent false
-            // La touche Retour n'est jamais consommée ici : elle doit fermer le lecteur
+            // Liste des chaînes ou menu des options ouverts : ce sont eux qui reçoivent les touches
+            if (chList || panel) return@onPreviewKeyEvent false
+            // La touche Retour n'est jamais consommée ici (fermeture du lecteur, de la carte, de l'avance)
             if (ev.key == Key.Back || ev.key == Key.Escape) return@onPreviewKeyEvent false
             val e = engine
-            when (ev.key) {
-              Key.MediaPlayPause -> { if (e?.isPlaying == true) e.pause() else e?.resume(); wake(); true }
-              Key.MediaPlay -> { e?.resume(); wake(); true }
-              Key.MediaPause -> { e?.pause(); wake(); true }
-              Key.MediaFastForward -> { if (!item.isLive) e?.let { it.seekTo(it.positionMs + SEEK_MS * 3) }; wake(); true }
-              Key.MediaRewind -> { if (!item.isLive) e?.let { it.seekTo(it.positionMs - SEEK_MS * 3) }; wake(); true }
-              Key.MediaNext -> { goNext(); true }
-              Key.Menu -> { panel = true; true }
-              Key.ChannelUp -> { if (item.isLive) zap(1); true }
-              Key.ChannelDown -> { if (item.isLive) zap(-1); true }
-              Key.DirectionUp, Key.DirectionDown ->
-                  if (item.isLive && !panel) { zap(if (ev.key == Key.DirectionUp) 1 else -1); true }
-                  else if (!overlay) { wake(); true } else { lastKey = System.currentTimeMillis(); false }
-              else ->
-                  if (!overlay) {
-                    when (ev.key) {
-                      // Direct : OK = liste des chaînes du bouquet, ◀/▶ = bandeau d'info
-                      Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (item.isLive) chList = true else wake(); true }
-                      Key.DirectionLeft, Key.DirectionRight -> {
-                        if (item.isLive) { banner = true; bannerTick++ }
-                        else e?.let { it.seekTo(it.positionMs + if (ev.key == Key.DirectionLeft) -SEEK_MS else SEEK_MS) }
-                        if (!item.isLive) wake(); true
-                      }
-                      else -> { wake(); true } // toute autre touche affiche les contrôles
-                    }
-                  } else {
-                    lastKey = System.currentTimeMillis()
-                    false
+            val ok = ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter
+            if (item.isLive) {
+              // Direct « comme une télé » : ▲/▼ zappent, OK = liste des chaînes, Menu = options
+              when {
+                ev.key == Key.DirectionUp || ev.key == Key.ChannelUp -> { zap(1); true }
+                ev.key == Key.DirectionDown || ev.key == Key.ChannelDown -> { zap(-1); true }
+                ok -> { chList = true; true }
+                ev.key == Key.Menu -> { panel = true; true }
+                ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight -> { wake(); true }
+                ev.key == Key.MediaPlayPause -> { if (e?.isPlaying == true) e.pause() else e?.resume(); true }
+                else -> false
+              }
+            } else {
+              when (ev.key) {
+                // ◀ ▶ : déplace le point (plus vite si on reste appuyé), lecture à cet endroit au relâchement
+                Key.DirectionLeft, Key.DirectionRight, Key.MediaRewind, Key.MediaFastForward -> {
+                  val dir = if (ev.key == Key.DirectionLeft || ev.key == Key.MediaRewind) -1 else 1
+                  val rep = ev.nativeKeyEvent.repeatCount
+                  val step = when { rep > 20 -> 60_000L; rep > 6 -> 30_000L; else -> SEEK_MS }
+                  val max = if (duration > 0) duration - 1_000 else Long.MAX_VALUE
+                  scrub = ((scrub ?: position) + dir * step).coerceIn(0L, max.coerceAtLeast(0L))
+                  scrubAt = System.currentTimeMillis()
+                  wake(); true
+                }
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                  when {
+                    showNext -> goNext()
+                    scrub != null -> applyScrub()
+                    else -> if (e?.isPlaying == true) e.pause() else e?.resume()
                   }
+                  wake(); true
+                }
+                Key.DirectionDown, Key.Menu -> { panel = true; true }
+                Key.DirectionUp -> { wake(); true }
+                Key.MediaPlayPause -> { if (e?.isPlaying == true) e.pause() else e?.resume(); wake(); true }
+                Key.MediaPlay -> { e?.resume(); wake(); true }
+                Key.MediaPause -> { e?.pause(); wake(); true }
+                Key.MediaNext -> { goNext(); true }
+                else -> { wake(); false }
+              }
             }
           }) {
     if (buffering && !ended) {
@@ -308,35 +351,21 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
     // Direct : bandeau d'info et liste des chaînes
     val liveChannel = if (item.isLive) channelOf(state, item.key) else null
     if (liveChannel != null && banner && !chList) LiveBanner(state, liveChannel, Modifier.align(Alignment.BottomCenter))
-    if (item.isLive && chList) LiveChannelList(state, item.key) { chList = false }
+    if (item.isLive && chList) LiveChannelList(state, item.key, onOptions = { chList = false; panel = true }) { chList = false }
 
-    if (overlay && !(item.isLive && (chList || banner))) {
-      Controls(
-          route, playing, position, duration, decoder, useVlc == true,
-          onPlayPause = { engine?.let { if (it.isPlaying) it.pause() else it.resume() } },
-          onSeek = { delta -> engine?.let { it.seekTo(it.positionMs + delta) } },
-          onPrev = { engine?.seekTo(0) },
-          onNext = { goNext() },
-          onTracks = { panel = true },
-      )
+    if (!item.isLive && (overlay || scrub != null) && !panel) {
+      VodOverlay(item, position, duration, buffered, scrub, playing)
     }
-
-    if (ended && route.queue.isNotEmpty()) {
+    if (showNext) {
       val next = route.queue.first()
-      Column(
-          Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 200.dp).width(380.dp)
-              .background(Color(0xE60A0A0A), RoundedCornerShape(16.dp)).padding(18.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Text("Épisode suivant dans $countdown s", color = Pm.Muted, style = MaterialTheme.typography.labelMedium)
-        Text(next.subtitle, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-      }
+      NextCard(next.subtitle, countdown, Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = if (overlay) 190.dp else 64.dp))
     }
 
     if (panel) {
       key(tracksVersion) {
-        TracksPanel(
+        OptionsPanel(
             engine = engine,
+            live = item.isLive,
             aspect = aspect,
             speed = speed,
             autoQuality = autoQuality,
@@ -348,11 +377,6 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
             vlc = useVlc == true,
             onAspect = { m -> aspect = m; scope.launch { state.repo.store.setAspect(route.aspectKey, m) } },
             onSpeed = { speed = it },
-            onEngine = { toVlc ->
-              position = engine?.positionMs ?: position
-              useVlc = toVlc
-              panel = false
-            },
             onClose = { panel = false; wake() },
         )
       }
@@ -360,86 +384,88 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   }
 }
 
+/** Barre de lecture façon Netflix : titre, barre rouge avec point, temps restant, rappel des touches. */
 @Composable
-private fun Controls(
-    route: Route.Player,
-    playing: Boolean,
-    position: Long,
-    duration: Long,
-    decoder: String,
-    vlc: Boolean,
-    onPlayPause: () -> Unit,
-    onSeek: (Long) -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onTracks: () -> Unit,
-) {
-  val item = route.item
-  val playFocus = remember { FocusRequester() }
-  LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+private fun VodOverlay(item: com.izicom.promax.data.model.Playable, position: Long, duration: Long, buffered: Long, scrub: Long?, playing: Boolean) {
   Box(Modifier.fillMaxSize()) {
-    // Haut : titre + infos techniques
-    Row(
-        Modifier.fillMaxWidth().background(Color(0xBF0A0A0A)).padding(horizontal = 56.dp, vertical = 30.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(item.title, style = MaterialTheme.typography.headlineMedium, maxLines = 1)
-        Text(item.subtitle, color = Pm.Soft, maxLines = 1)
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(320.dp)
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0000000)))))
+    // En pause : grand symbole au centre
+    if (!playing && scrub == null) {
+      Box(Modifier.align(Alignment.Center).size(96.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
+        Icon(PmIcons.Pause, "En pause", tint = Color.White, modifier = Modifier.size(44.dp))
       }
-      val kind = when {
-        vlc -> "VLC"
-        decoder.startsWith("c2.android") || decoder.startsWith("OMX.google") -> "ExoPlayer · logiciel"
-        decoder.isNotBlank() -> "ExoPlayer · matériel"
-        else -> "ExoPlayer"
-      }
-      Text(kind, style = MaterialTheme.typography.labelMedium, modifier = Modifier.background(Pm.Focus, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
     }
-
-    // Bas : barre de progression + boutons
-    Column(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xD90A0A0A)).padding(horizontal = 56.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      if (!item.isLive && duration > 0) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-          Text(fmt(position), color = Pm.Soft)
-          Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Pm.Line)) {
-            Box(Modifier.fillMaxWidth((position.toFloat() / duration).coerceIn(0f, 1f)).height(6.dp).background(Pm.Red))
+    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, end = 64.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      Column {
+        if (item.subtitle.isNotBlank()) Text(item.subtitle, color = Pm.Soft, maxLines = 1)
+        Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+      }
+      val shown = scrub ?: position
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(30.dp)) {
+          val w = maxWidth
+          val f = if (duration > 0) (shown.toFloat() / duration).coerceIn(0f, 1f) else 0f
+          val fb = if (duration > 0) (buffered.toFloat() / duration).coerceIn(0f, 1f) else 0f
+          Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x38FFFFFF))) {
+            Box(Modifier.fillMaxWidth(maxOf(fb, f)).height(6.dp).background(Color(0x66FFFFFF)))
+            Box(Modifier.fillMaxWidth(f).height(6.dp).background(Pm.Red))
           }
-          Text("-" + fmt(duration - position), color = Pm.Soft)
+          Box(Modifier.align(Alignment.CenterStart).offset(x = w * f - 11.dp).size(22.dp).clip(CircleShape).background(Pm.Red))
+          if (scrub != null) {
+            Text(
+                fmt(scrub),
+                color = Color.Black,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                modifier = Modifier.align(Alignment.CenterStart).offset(x = (w * f - 34.dp).coerceIn(0.dp, w - 68.dp), y = (-38).dp)
+                    .width(68.dp).background(Color.White, RoundedCornerShape(8.dp)).padding(vertical = 4.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+          }
         }
-      } else if (item.isLive) {
-        Text("● EN DIRECT", color = Pm.RedText, style = MaterialTheme.typography.labelLarge)
+        Text(if (duration > 0) "-" + fmt(duration - shown) else "", style = MaterialTheme.typography.titleMedium, color = Color.White)
       }
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        if (!item.isLive) {
-          RoundButton(PmIcons.Prev, "Début", onPrev)
-          RoundButton(PmIcons.Back10, "Reculer de 10 s", { onSeek(-SEEK_MS) })
-        }
-        RoundButton(if (playing) PmIcons.Pause else PmIcons.Play, if (playing) "Pause" else "Lecture", onPlayPause, main = true, modifier = Modifier.focusRequester(playFocus))
-        if (!item.isLive) {
-          RoundButton(PmIcons.Fwd10, "Avancer de 10 s", { onSeek(SEEK_MS) })
-          if (route.queue.isNotEmpty()) RoundButton(PmIcons.Next, "Épisode suivant", onNext)
-        }
-        RoundButton(PmIcons.Tracks, "Pistes, format, vitesse", onTracks)
+      Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Hint("OK", if (scrub != null) "aller à ${fmt(scrub)}" else if (playing) "pause" else "lecture")
+        Hint("◀ ▶", "reculer / avancer")
+        Hint("▼", "audio, sous-titres, image")
       }
     }
   }
 }
 
 @Composable
-private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, main: Boolean = false, modifier: Modifier = Modifier) {
-  val size = if (main) 72.dp else 56.dp
-  TvBox(onClick = onClick, modifier = modifier.size(size), shape = CircleShape, color = if (main) Pm.Red else Pm.Focus, focusedColor = if (main) Pm.Red else Pm.Line, focusScale = 1.12f) {
-    Icon(icon, label, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(26.dp))
+private fun Hint(key: String, label: String) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(key, style = MaterialTheme.typography.labelMedium, color = Color.White, modifier = Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+    Text(label, style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
   }
 }
 
-/** Panneau latéral : audio, sous-titres, format d'image, vitesse, moteur de lecture. */
+/** Carte « Épisode suivant » (blanche, comme Netflix) : OK lance tout de suite, Retour la masque. */
 @Composable
-private fun TracksPanel(
+private fun NextCard(subtitle: String, countdown: Int, modifier: Modifier) {
+  Column(modifier.width(400.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(subtitle, color = Color.White, maxLines = 2, modifier = Modifier.background(Color(0xCC000000), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 6.dp))
+    Row(Modifier.background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Icon(PmIcons.Play, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+      Text("Épisode suivant dans $countdown s", color = Color.Black, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+      Text("OK", color = Color(0xFF555555), style = MaterialTheme.typography.labelMedium)
+    }
+  }
+}
+
+/** Une ligne du menu des options : ✓ rouge si choisie. */
+private data class Opt(val label: String, val selected: Boolean, val header: Boolean = false, val onClick: () -> Unit = {})
+
+/**
+ * Menu des options en colonnes (comme « Audio et sous-titres » de Netflix) :
+ * ◀ ▶ changent de colonne, ▲ ▼ choisissent, OK applique, Retour ferme.
+ */
+@Composable
+private fun OptionsPanel(
     engine: VideoEngine?,
+    live: Boolean,
     aspect: AspectMode,
     speed: Float,
     autoQuality: Boolean,
@@ -451,7 +477,6 @@ private fun TracksPanel(
     vlc: Boolean,
     onAspect: (AspectMode) -> Unit,
     onSpeed: (Float) -> Unit,
-    onEngine: (Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
   val audio: List<Track> = remember(engine) { engine?.audioTracks().orEmpty() }
@@ -459,58 +484,53 @@ private fun TracksPanel(
   var audioSel by remember { mutableStateOf(audio.firstOrNull { it.selected }?.id) }
   var subSel by remember { mutableStateOf(subs.firstOrNull { it.selected }?.id) }
   val first = remember { FocusRequester() }
-  LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+  LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
 
-  Box(Modifier.fillMaxSize()) {
-    Column(
-        Modifier.align(Alignment.CenterEnd).padding(end = 48.dp).width(470.dp)
-            .heightIn(max = 640.dp).background(Color(0xF20A0A0A), RoundedCornerShape(18.dp))
-            .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      PanelRow("Format d'image") {
-        AspectMode.entries.forEachIndexed { i, m ->
-          Chip(m.label, m == aspect, { onAspect(m) }, if (i == 0) Modifier.focusRequester(first) else Modifier)
+  val cols = buildList {
+    if (audio.isNotEmpty()) add("Audio" to audio.map { t -> Opt(t.label, t.id == audioSel) { audioSel = t.id; engine?.selectAudio(t.id) } })
+    add("Sous-titres" to (listOf(Opt("Désactivés", subSel == null) { subSel = null; engine?.selectSubtitle(null) }) +
+        subs.map { t -> Opt(t.label, t.id == subSel) { subSel = t.id; engine?.selectSubtitle(t.id) } }))
+    add("Image" to (AspectMode.entries.map { m -> Opt(m.label, m == aspect) { onAspect(m) } } +
+        listOf(Opt("Qualité", false, header = true), Opt("Auto", autoQuality) { onAutoQuality(true) }, Opt("Maximale", !autoQuality) { onAutoQuality(false) })))
+    add("Son et plus" to ((if (vlc) listOf(100, 150, 200) else listOf(100, 150, 200, 300)).map { b ->
+      Opt(if (b == 100) "Volume normal" else "Volume +${b - 100} %", b == boost) { onBoost(b) }
+    } + if (live && favorite != null) listOf(Opt("Favoris", false, header = true), Opt(if (favorite) "★ Retirer des favoris" else "☆ Ajouter aux favoris", favorite, onClick = onFavorite))
+    else listOf(Opt("Vitesse", false, header = true)) + listOf(0.75f, 1f, 1.25f, 1.5f).map { v -> Opt(if (v == 1f) "1×" else "${v}×".replace('.', ','), v == speed) { onSpeed(v) } }))
+  }
+
+  Box(Modifier.fillMaxSize().background(Color(0xE0000000))) {
+    Row(Modifier.fillMaxSize().padding(start = 80.dp, end = 80.dp, top = 80.dp, bottom = 60.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+      cols.forEachIndexed { ci, (title, opts) ->
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
+          val focusIdx = opts.indexOfFirst { it.selected && !it.header }.takeIf { it >= 0 } ?: opts.indexOfFirst { !it.header }
+          opts.forEachIndexed { i, o ->
+            if (o.header) {
+              Text(o.label, style = MaterialTheme.typography.labelLarge, color = Pm.Muted, modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 4.dp))
+            } else {
+              TvBox(
+                  onClick = o.onClick,
+                  modifier = Modifier.fillMaxWidth().height(46.dp).then(if (ci == 0 && i == focusIdx) Modifier.focusRequester(first) else Modifier),
+                  color = Color.Transparent,
+                  focusedColor = Color(0x33FFFFFF),
+                  focusScale = 1.03f,
+              ) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                  Text(if (o.selected) "✓" else "", color = Pm.RedText, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.width(18.dp))
+                  Text(o.label, maxLines = 1, color = if (o.selected) Color.White else Pm.Soft,
+                      fontWeight = if (o.selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal)
+                }
+              }
+            }
+          }
         }
-      }
-      if (audio.isNotEmpty()) PanelRow("Audio") {
-        audio.take(4).forEach { t -> Chip(t.label, t.id == audioSel, { audioSel = t.id; engine?.selectAudio(t.id) }) }
-      }
-      PanelRow("Sous-titres") {
-        Chip("Aucun", subSel == null, { subSel = null; engine?.selectSubtitle(null) })
-        subs.take(3).forEach { t -> Chip(t.label, t.id == subSel, { subSel = t.id; engine?.selectSubtitle(t.id) }) }
-      }
-      PanelRow("Vitesse") {
-        listOf(0.75f, 1f, 1.25f, 1.5f).forEach { s -> Chip(if (s == 1f) "1×" else "${s}×".replace('.', ','), s == speed, { onSpeed(s) }) }
-      }
-      if (favorite != null) PanelRow("Favoris") {
-        Chip(if (favorite) "★ Retirer des favoris" else "☆ Ajouter aux favoris", favorite, onFavorite)
-      }
-      PanelRow("Qualité") {
-        Chip("Auto (selon le débit)", autoQuality, { onAutoQuality(true) })
-        Chip("Maximale", !autoQuality, { onAutoQuality(false) })
-      }
-      PanelRow("Volume") {
-        (if (vlc) listOf(100, 150, 200) else listOf(100, 150, 200, 300)).forEach { b ->
-          Chip(if (b == 100) "Normal" else "+${b - 100} %", b == boost, { onBoost(b) })
-        }
-      }
-      PanelRow("Lecteur") {
-        Chip("ExoPlayer", !vlc, { if (vlc) onEngine(false) })
-        Chip("VLC", vlc, { if (!vlc) onEngine(true) })
-        Chip("Fermer", false, onClose)
       }
     }
+    Text("Retour pour fermer · Image noire ? Paramètres › Lecteur vidéo", style = MaterialTheme.typography.labelMedium, color = Pm.Muted,
+        modifier = Modifier.align(Alignment.BottomStart).padding(start = 92.dp, bottom = 24.dp))
   }
 }
 
-@Composable
-private fun PanelRow(title: String, content: @Composable () -> Unit) {
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(title, style = MaterialTheme.typography.labelLarge, color = Pm.Muted)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
-  }
-}
 
 private fun fmt(ms: Long): String {
   val s = (ms.coerceAtLeast(0) / 1000).toInt()

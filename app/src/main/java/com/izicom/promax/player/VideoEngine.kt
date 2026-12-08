@@ -26,6 +26,8 @@ interface VideoEngine {
   fun seekTo(ms: Long)
   val positionMs: Long
   val durationMs: Long
+  /** Jusqu'où la vidéo est déjà chargée (barre grise). */
+  val bufferedMs: Long get() = positionMs
   val isPlaying: Boolean
   fun setAspect(mode: AspectMode)
   fun setSpeed(speed: Float)

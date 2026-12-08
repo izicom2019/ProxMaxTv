@@ -104,7 +104,13 @@ fun SeriesScreen(state: AppState, series: Series) {
       Playable("ep:${e.id}", series.title, "S${e.season} · É${e.number} · ${e.title}", src.episodeUrl(e), group = "series:${series.id}")
     }
     val start = progress[list[index].key]?.positionMs ?: 0L
-    state.go(Route.Player(list[index], start, "series:${series.id}", series.poster, queue = list.drop(index + 1)))
+    // Enchaînement : fin de la saison puis saisons suivantes
+    val later = details?.seasons.orEmpty().keys.filter { it > season }.sorted().flatMap { k ->
+      details?.seasons?.get(k).orEmpty().map { e ->
+        Playable("ep:${e.id}", series.title, "S${e.season} · É${e.number} · ${e.title}", src.episodeUrl(e), group = "series:${series.id}")
+      }
+    }
+    state.go(Route.Player(list[index], start, "series:${series.id}", series.poster, queue = list.drop(index + 1) + later))
   }
 
   val resumeIndex = episodes.indexOfFirst { progress.containsKey("ep:${it.id}") }.takeIf { it >= 0 }

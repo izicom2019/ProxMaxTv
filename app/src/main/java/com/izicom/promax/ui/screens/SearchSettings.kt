@@ -174,6 +174,8 @@ fun SettingsSection(state: AppState) {
   var updateMsg by remember { mutableStateOf<String?>(null) }
   var showBouquets by remember { mutableStateOf(false) }
   if (showBouquets) { BouquetsPanel(state) { showBouquets = false }; return }
+  var showNav by remember { mutableStateOf(false) }
+  if (showNav) { NavPanel(state) { showNav = false }; return }
   val session = state.repo.session
 
   Backdrop(null, fallback = 6, scrim = Scrim.HEAVY)
@@ -209,6 +211,13 @@ fun SettingsSection(state: AppState) {
       val total = cat.liveCategories.size + cat.movieCategories.size + cat.seriesCategories.size
       Text("${total - state.repo.hidden.size} bouquets affichés sur $total", color = Pm.Soft)
       PmButton("Gérer les bouquets", onClick = { showBouquets = true })
+    }
+
+    Block("Menu du haut") {
+      val navRaw by state.repo.store.navConfig(state.profile?.id ?: "p1").collectAsState(initial = "")
+      val cfg = parseNav(navRaw)
+      Text("${cfg.count { it.second }} rubriques affichées sur ${cfg.size} · ${cfg.filter { it.second }.joinToString(", ") { it.first.label }}", color = Pm.Soft, maxLines = 2)
+      PmButton("Gérer le menu", onClick = { showNav = true })
     }
 
     Block("Mises à jour") {

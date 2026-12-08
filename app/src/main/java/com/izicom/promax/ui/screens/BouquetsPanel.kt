@@ -161,7 +161,7 @@ fun BouquetsPanel(state: AppState, onClose: () -> Unit) {
 
 /** Interrupteur rouge / gris, animé. */
 @Composable
-private fun Switch(on: Boolean) {
+internal fun Switch(on: Boolean) {
   val track by animateColorAsState(if (on) Pm.Red else Color(0x55FFFFFF), label = "track")
   val x by animateDpAsState(if (on) 22.dp else 2.dp, label = "knob")
   Box(Modifier.width(46.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(track)) {
