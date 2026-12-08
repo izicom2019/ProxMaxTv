@@ -90,6 +90,20 @@ fun HomeScreen(state: AppState) {
     }
   }
   // Retour depuis une rubrique : revient à l'Accueil avant de quitter l'app
+  // Comme l'app d'origine : sur l'Accueil, Retour deux fois de suite (2 s) pour quitter
+  val ctx = androidx.compose.ui.platform.LocalContext.current
+  var backOnce by remember { mutableStateOf(0L) }
+  androidx.activity.compose.BackHandler(enabled = section == Section.HOME) {
+    val now = System.currentTimeMillis()
+    if (now - backOnce < 2_000) {
+      state.audio.stop()
+      (ctx as? android.app.Activity)?.finishAffinity()
+      kotlin.system.exitProcess(0) // le prochain lancement revérifie le code
+    } else {
+      backOnce = now
+      android.widget.Toast.makeText(ctx.applicationContext, "Appuyez encore sur Retour pour quitter", android.widget.Toast.LENGTH_SHORT).show()
+    }
+  }
   androidx.activity.compose.BackHandler(enabled = section != Section.HOME) {
     // Le Guide TV est une sous-page de TV en direct : Retour y revient
     setSection(if (section == Section.GUIDE) Section.LIVE else Section.HOME)

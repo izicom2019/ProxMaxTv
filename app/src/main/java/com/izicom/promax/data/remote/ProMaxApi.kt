@@ -32,7 +32,8 @@ object ProMaxApi {
 
   sealed interface Result<out T> {
     data class Ok<T>(val value: T) : Result<T>
-    data class Error(val message: String) : Result<Nothing>
+    /** [network] : panne réseau ou serveur indisponible (et non un refus du serveur). */
+    data class Error(val message: String, val network: Boolean = false) : Result<Nothing>
   }
 
   /** Jeton courant ; renouvelé automatiquement si le serveur répond 401. */
@@ -130,7 +131,7 @@ object ProMaxApi {
         if (auth && !token.isNullOrBlank()) b.header("Authorization", "Bearer $token")
         if (body != null) b.post(body.toString().toRequestBody(JSON)) else b.get()
         val resp = runCatching { Http.client.newCall(b.build()).execute() }.getOrElse {
-          return@withContext Result.Error("Connexion impossible : ${it.message ?: "réseau"}")
+          return@withContext Result.Error("Connexion impossible : ${it.message ?: "réseau"}", network = true)
         }
         resp.use { r ->
           if (r.code == 401 && auth && !retried) {
@@ -145,7 +146,7 @@ object ProMaxApi {
           val hasError = err != null && err !is JsonNull && err.toString() !in setOf("false", "\"\"", "0", "null")
           if (!r.isSuccessful || hasError) {
             val msg = obj?.strOrNull("msg") ?: obj?.strOrNull("message") ?: obj?.strOrNull("error") ?: "Erreur serveur (${r.code})"
-            Result.Error(msg)
+            Result.Error(msg, network = r.code >= 500)
           } else Result.Ok(json)
         }
       }

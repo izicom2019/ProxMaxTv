@@ -110,9 +110,27 @@ class Repository(private val context: Context, val store: LocalStore) {
   /** Identifiant affiché sur l'écran d'activation. */
   val deviceId: String get() = macAuth.uppercase()
 
+  /** Message du serveur quand le code a été refusé au démarrage. */
+  var refused: String? = null
+
   /** Session enregistrée, sinon reconnexion automatique par adresse MAC (box déjà activée). */
   suspend fun restoreSession(): Boolean {
+    refused = null
     store.session()?.let { s ->
+      // Comme l'app d'origine : à chaque démarrage, le serveur revérifie le code avec l'adresse MAC
+      if (s.espToken.isNotBlank() && !s.demo) {
+        when (val r = ProMaxApi.refreshToken(s.copy(macAuth = macAuth.ifBlank { s.macAuth }))) {
+          is ProMaxApi.Result.Ok -> { store.saveSession(r.value); use(r.value); return true }
+          is ProMaxApi.Result.Error ->
+              if (!r.network) {
+                // Code refusé (activé sur un autre appareil, expiré…) : retour à l'activation
+                refused = r.message
+                logout()
+                return false
+              }
+          // Pas d'Internet / serveur en panne : on garde la session pour ne pas bloquer
+        }
+      }
       use(s)
       return true
     }

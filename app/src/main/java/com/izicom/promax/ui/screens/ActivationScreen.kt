@@ -57,7 +57,8 @@ private const val CODE_LENGTH = 13
 @Composable
 fun ActivationScreen(state: AppState) {
   var code by remember { mutableStateOf("") }
-  var error by remember { mutableStateOf<String?>(null) }
+  // Code refusé au démarrage (ex. activé sur un autre appareil) : on l'explique
+  var error by remember { mutableStateOf(state.repo.refused?.let { "Ce code n'est plus valide sur cet appareil ($it). Il est peut-être utilisé sur un autre appareil." }) }
   var busy by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val firstKey = remember { FocusRequester() }
