@@ -148,7 +148,8 @@ fun switchChannel(state: AppState, c: com.izicom.promax.data.model.Channel) {
 
 /** Zapping ▲/▼ (CH+/CH−) : chaîne voisine dans le bouquet en cours, en boucle. */
 fun zapChannel(state: AppState, currentKey: String, delta: Int) {
-  val list = liveBouquet(state).ifEmpty { state.repo.visibleChannels() }
+  // Chaîne lancée hors du bouquet ouvert (ex. depuis l'Accueil) : on zappe dans toutes les chaînes
+  val list = liveBouquet(state).takeIf { l -> l.any { "live:${it.uid}" == currentKey } } ?: state.repo.visibleChannels()
   if (list.isEmpty()) return
   val i = list.indexOfFirst { "live:${it.uid}" == currentKey }
   switchChannel(state, list[((if (i < 0) 0 else i) + delta).mod(list.size)])

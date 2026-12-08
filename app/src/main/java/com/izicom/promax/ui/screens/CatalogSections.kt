@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -124,8 +125,24 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   }
   val totalVisible = remember(cats, counts) { cats.sumOf { counts[it.id] ?: 0 } }
   val favCount = remember(all, favIds, allowed) { all.count { it.uid in favIds && it.categoryId in allowed } }
+  // Chaîne en aperçu : change seulement sur OK (le défilement ne lance plus rien)
   var focused by state::liveFocused
   val current = focused ?: channels.firstOrNull()
+  val chListState = androidx.compose.foundation.lazy.rememberLazyListState()
+  val firstChannel = remember { androidx.compose.ui.focus.FocusRequester() }
+  // Ouverture d'un bouquet : sélection et aperçu sur sa 1re chaîne
+  var openedCat by remember { mutableStateOf(false) }
+  fun openCat(id: String?) { cat = id; openedCat = true }
+  LaunchedEffect(channels, openedCat) {
+    if (!openedCat) return@LaunchedEffect
+    openedCat = false
+    val first = channels.firstOrNull() ?: return@LaunchedEffect
+    focused = first
+    chListState.scrollToItem(0)
+    kotlinx.coroutines.delay(80)
+    runCatching { firstChannel.requestFocus() }
+  }
+  val catsListState = androidx.compose.foundation.lazy.rememberLazyListState()
   var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
   LaunchedEffect(current?.uid) {
     epg = emptyList()
@@ -138,10 +155,10 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 92.dp, bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
     // Catégories
     Glass(Modifier.width(250.dp).fillMaxHeight(), padding = 10.dp) {
-      LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      LazyColumn(state = catsListState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // Total = chaînes des bouquets visibles (bouquets masqués et contrôle parental exclus)
-        if (favIds.isNotEmpty()) item { CatLine("★ Favoris", cat == FAV, favCount) { cat = FAV } }
-        item { CatLine("Toutes les chaînes", cat == null, totalVisible) { cat = null } }
+        if (favIds.isNotEmpty()) item { CatLine("★ Favoris", cat == FAV, favCount) { openCat(FAV) } }
+        item { CatLine("Toutes les chaînes", cat == null, totalVisible) { openCat(null) } }
         items(cats, key = { it.id }) { c ->
           val isMoving = movingCat == c.id
           CatLine(
@@ -149,8 +166,16 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
               moving = isMoving,
               // Appui long sur OK : déplacer ce bouquet (OK pose, Retour annule)
               onLongClick = { beforeCats = cats.map { it.id }; movingCat = c.id },
-              onMove = { d -> scope.launch { state.repo.moveBouquet(state.repo.catalog.liveCategories, c.id, d) } },
-          ) { if (isMoving) movingCat = null else cat = c.id }
+              onMove = { d ->
+                scope.launch {
+                  state.repo.moveBouquet(state.repo.catalog.liveCategories, c.id, d)
+                  // La liste suit le bouquet déplacé (une ligne d'avance)
+                  kotlinx.coroutines.delay(50)
+                  val idx = state.repo.visibleCategories(state.repo.catalog.liveCategories, kids).indexOfFirst { it.id == c.id }
+                  if (idx >= 0) keepVisible(catsListState, idx + (if (favIds.isNotEmpty()) 2 else 1), d)
+                }
+              },
+          ) { if (isMoving) movingCat = null else openCat(c.id) }
         }
       }
     }
@@ -160,13 +185,12 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
         Text(if (cat == FAV) "★ Favoris" else cats.firstOrNull { it.id == cat }?.name ?: "Toutes les chaînes", style = MaterialTheme.typography.titleLarge, maxLines = 1)
         Text("${channels.size} chaînes", color = Pm.Muted)
       }
-      LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        items(channels) { c ->
+      LazyColumn(state = chListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        itemsIndexed(channels, key = { _, c -> c.uid }) { i, c ->
           TvBox(
-              // Télécommande : le focus sélectionne (aperçu), OK ouvre en plein écran.
-              // Tactile / souris : 1er appui = aperçu, 2e appui sur la même chaîne = plein écran.
+              // 1er OK = aperçu de la chaîne, 2e OK sur la même chaîne = plein écran
               onClick = { if (current?.uid == c.uid) playChannel(state, c) else focused = c },
-              modifier = Modifier.fillMaxWidth().height(62.dp).onFocusChanged { if (it.isFocused) focused = c },
+              modifier = Modifier.fillMaxWidth().height(62.dp).then(if (i == 0) Modifier.focusRequester(firstChannel) else Modifier),
               color = if (current?.uid == c.uid) Color(0x1FFFFFFF) else Color.Transparent,
               focusScale = 1.02f,
               onLongClick = { toggleFav(c) }, // appui long sur OK = favori
@@ -213,6 +237,16 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
 }
 
 private const val FAV = LIVE_FAV
+
+/** Garde la ligne [index] visible pendant un déplacement, avec une ligne d'avance dans le sens [dir]. */
+suspend fun keepVisible(list: androidx.compose.foundation.lazy.LazyListState, index: Int, dir: Int) {
+  val info = list.layoutInfo.visibleItemsInfo
+  if (info.isEmpty()) return
+  val first = info.first().index
+  val last = info.last().index
+  if (dir < 0 && index - 1 <= first) list.animateScrollToItem((index - 1).coerceAtLeast(0))
+  else if (dir > 0 && index + 1 >= last) list.animateScrollToItem((index + 2 - info.size).coerceAtLeast(0))
+}
 
 @Composable
 private fun CatLine(

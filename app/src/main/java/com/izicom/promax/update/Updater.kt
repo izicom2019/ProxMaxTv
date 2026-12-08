@@ -27,6 +27,21 @@ class Updater(private val context: Context) {
   data class Release(val version: String, val notes: String, val apkUrl: String, val sizeBytes: Long)
 
   /** Renvoie la nouvelle version si elle est plus récente que celle installée, sinon null. */
+  private val is64 = android.os.Build.SUPPORTED_64_BIT_ABIS.any { it.startsWith("arm64") }
+  private val is32 = android.os.Build.SUPPORTED_32_BIT_ABIS.isNotEmpty()
+
+  /** 0 = le meilleur APK pour cet appareil ; un APK impossible à installer passe en dernier. */
+  private fun abiRank(name: String): Int {
+    val n = name.lowercase()
+    val arm64 = "arm64" in n
+    val armv7 = "armv7" in n || "armeabi" in n
+    return when {
+      arm64 -> if (is64) 0 else 9
+      armv7 -> if (is32) (if (is64) 1 else 0) else 9
+      else -> 2 // ancien nom sans précision
+    }
+  }
+
   suspend fun check(): Release? =
       withContext(Dispatchers.IO) {
         runCatching {
@@ -38,8 +53,10 @@ class Updater(private val context: Context) {
                   (o["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
                       .filter { it.str("name").endsWith(".apk") }
                       // jamais l'APK non signé de la CI : il ne s'installerait pas par-dessus
-                      .sortedBy { if (it.str("name").contains("unsigned", ignoreCase = true)) 1 else 0 }
-                      .firstOrNull { !it.str("name").contains("unsigned", ignoreCase = true) }
+                      .filter { !it.str("name").contains("unsigned", ignoreCase = true) }
+                      // APK adapté au processeur : arm64 si l'appareil le permet, sinon armv7
+                      .sortedBy { abiRank(it.str("name")) }
+                      .firstOrNull()
                       ?: return@runCatching null
               if (!isNewer(version, BuildConfig.VERSION_NAME)) return@runCatching null
               Release(

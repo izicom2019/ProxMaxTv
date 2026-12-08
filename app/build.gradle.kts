@@ -38,9 +38,6 @@ android {
     versionCode = appVersionCode
     versionName = appVersionName
 
-    // Box Android TV : uniquement ARM (réduit fortement la taille avec VLC).
-    // 32 bits : tourne aussi sur les box 64 bits, APK ~2× plus léger
-    ndk { abiFilters += listOf("armeabi-v7a") }
 
     // Dépôt GitHub où sont publiées les mises à jour (Releases).
     buildConfigField("String", "GITHUB_REPO", "\"izicom2019/ProxMaxTv\"")
@@ -57,6 +54,17 @@ android {
         keyAlias = secret("KEY_ALIAS")
         keyPassword = secret("KEY_PASSWORD")
       }
+    }
+  }
+
+  // Deux APK : 32 bits (box Android TV) et 64 bits (téléphones récents comme le S25 Ultra,
+  // dont le processeur ne lance plus le code 32 bits). Chacun ~24 Mo au lieu d'un APK de ~45 Mo.
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("armeabi-v7a", "arm64-v8a")
+      isUniversalApk = false
     }
   }
 

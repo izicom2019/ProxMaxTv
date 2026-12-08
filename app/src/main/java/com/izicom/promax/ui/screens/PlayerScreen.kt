@@ -80,15 +80,16 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   val preferred by state.repo.store.engine.collectAsState(initial = null)
 
   // Moteur utilisé : ExoPlayer par défaut, VLC si choisi ou après un échec du décodeur.
-  var useVlc by remember(item.key) { mutableStateOf<Boolean?>(null) }
-  LaunchedEffect(preferred) { if (useVlc == null && preferred != null) useVlc = preferred == Engine.VLC }
+  var useVlc by remember(item.key) { mutableStateOf(preferred?.let { it == Engine.VLC }) }
+  LaunchedEffect(preferred, item.key) { if (useVlc == null && preferred != null) useVlc = preferred == Engine.VLC }
 
   var playing by remember { mutableStateOf(false) }
-  var buffering by remember { mutableStateOf(true) }
+  var buffering by remember(item.key) { mutableStateOf(true) }
   var decoder by remember { mutableStateOf("") }
   var message by remember { mutableStateOf<String?>(null) }
-  var position by remember { mutableLongStateOf(route.startMs) }
-  var duration by remember { mutableLongStateOf(0L) }
+  // Remis à zéro à chaque changement de chaîne / d'épisode (sinon la nouvelle lecture repart à l'ancienne position)
+  var position by remember(item.key) { mutableLongStateOf(route.startMs) }
+  var duration by remember(item.key) { mutableLongStateOf(0L) }
   var overlay by remember { mutableStateOf(true) }
   var lastKey by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var panel by remember { mutableStateOf(false) }
@@ -110,7 +111,15 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   val favScope = rememberCoroutineScope()
   var boost by remember { mutableStateOf(100) }
   var tracksVersion by remember { mutableIntStateOf(0) }
-  var ended by remember { mutableStateOf(false) }
+  var ended by remember(item.key) { mutableStateOf(false) }
+  var lastZap by remember { mutableLongStateOf(0L) }
+  // Direct : ▲ / CH+ = chaîne suivante, ▼ / CH− = précédente (comme une télé)
+  fun zap(delta: Int) {
+    val now = System.currentTimeMillis()
+    if (now - lastZap < 300) return
+    lastZap = now
+    zapChannel(state, item.key, delta)
+  }
   var engine by remember { mutableStateOf<VideoEngine?>(null) }
   val rootFocus = remember { FocusRequester() }
 
@@ -262,8 +271,11 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
               Key.MediaRewind -> { if (!item.isLive) e?.let { it.seekTo(it.positionMs - SEEK_MS * 3) }; wake(); true }
               Key.MediaNext -> { goNext(); true }
               Key.Menu -> { panel = true; true }
-              Key.ChannelUp -> { if (item.isLive) zapChannel(state, item.key, -1); true }
-              Key.ChannelDown -> { if (item.isLive) zapChannel(state, item.key, 1); true }
+              Key.ChannelUp -> { if (item.isLive) zap(1); true }
+              Key.ChannelDown -> { if (item.isLive) zap(-1); true }
+              Key.DirectionUp, Key.DirectionDown ->
+                  if (item.isLive && !panel) { zap(if (ev.key == Key.DirectionUp) 1 else -1); true }
+                  else if (!overlay) { wake(); true } else { lastKey = System.currentTimeMillis(); false }
               else ->
                   if (!overlay) {
                     when (ev.key) {
@@ -274,9 +286,6 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
                         else e?.let { it.seekTo(it.positionMs + if (ev.key == Key.DirectionLeft) -SEEK_MS else SEEK_MS) }
                         if (!item.isLive) wake(); true
                       }
-                      // Direct : ↑/↓ change de chaîne, contrôles masqués
-                      Key.DirectionUp -> { if (item.isLive) zapChannel(state, item.key, -1) else wake(); true }
-                      Key.DirectionDown -> { if (item.isLive) zapChannel(state, item.key, 1) else wake(); true }
                       else -> { wake(); true } // toute autre touche affiche les contrôles
                     }
                   } else {

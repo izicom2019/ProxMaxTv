@@ -29,7 +29,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --stacktrace -PversionCode=${{ github.run_number }} -PversionName=2.0.${{ github.run_number }}
           ls -la app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/*.apk ProMaxTV-unsigned.apk
+          cp app/build/outputs/apk/release/*armeabi-v7a*.apk ProMaxTV-armv7-unsigned.apk
+          cp app/build/outputs/apk/release/*arm64-v8a*.apk ProMaxTV-arm64-unsigned.apk
 
       - name: Publication (pré-version)
         uses: softprops/action-gh-release@v2
@@ -37,4 +38,6 @@ jobs:
           tag_name: ci-${{ github.run_number }}
           name: Build CI ${{ github.run_number }} (non signé)
           prerelease: true
-          files: ProMaxTV-unsigned.apk
+          files: |
+            ProMaxTV-armv7-unsigned.apk
+            ProMaxTV-arm64-unsigned.apk

@@ -98,7 +98,9 @@ fun BouquetsPanel(state: AppState, onClose: () -> Unit) {
         Chip("$label  ${l.count { it.id !in hidden }}/${l.size}", i == tab, { tab = i; moving = null })
       }
     }
+    val bqListState = androidx.compose.foundation.lazy.rememberLazyListState()
     androidx.compose.foundation.lazy.LazyColumn(
+        state = bqListState,
         contentPadding = PaddingValues(bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.width(720.dp),
@@ -117,8 +119,22 @@ fun BouquetsPanel(state: AppState, onClose: () -> Unit) {
                   .onPreviewKeyEvent { e ->
                     if (!isMoving || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
-                      Key.DirectionUp -> { scope.launch { state.repo.moveBouquet(raw, c.id, -1) }; true }
-                      Key.DirectionDown -> { scope.launch { state.repo.moveBouquet(raw, c.id, 1) }; true }
+                      Key.DirectionUp -> {
+                        val idx = list.indexOfFirst { it.id == c.id } + (-1)
+                        scope.launch {
+                          state.repo.moveBouquet(raw, c.id, -1)
+                          if (idx in list.indices) keepVisible(bqListState, idx, -1) // la liste suit le bouquet
+                        }
+                        true
+                      }
+                      Key.DirectionDown -> {
+                        val idx = list.indexOfFirst { it.id == c.id } + (1)
+                        scope.launch {
+                          state.repo.moveBouquet(raw, c.id, 1)
+                          if (idx in list.indices) keepVisible(bqListState, idx, 1) // la liste suit le bouquet
+                        }
+                        true
+                      }
                       Key.DirectionLeft, Key.DirectionRight -> true
                       else -> false
                     }
