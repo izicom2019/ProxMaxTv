@@ -90,6 +90,15 @@ fun HomeScreen(state: AppState) {
     }
   }
   // Retour depuis une rubrique : revient à l'Accueil avant de quitter l'app
+  // Profil enfant : Paramètres protégés par le code PIN d'un profil adulte (s'il y en a un)
+  val allProfiles by state.repo.store.profiles.collectAsState(initial = emptyList())
+  val adultPins = allProfiles.filter { !it.kids }.mapNotNull { it.pin }.toSet()
+  var askSettingsPin by remember { mutableStateOf(false) }
+  var settingsUnlocked by remember { mutableStateOf(false) }
+  fun openSettings() {
+    if (state.profile?.kids == true && adultPins.isNotEmpty() && !settingsUnlocked) askSettingsPin = true
+    else setSection(Section.SETTINGS)
+  }
   // Comme l'app d'origine : sur l'Accueil, Retour deux fois de suite (2 s) pour quitter
   val ctx = androidx.compose.ui.platform.LocalContext.current
   var backOnce by remember { mutableStateOf(0L) }
@@ -121,7 +130,8 @@ fun HomeScreen(state: AppState) {
       Section.MYLIST -> MyListSection(state)
       Section.GUIDE -> GuideSection(state)
       Section.SEARCH -> SearchSection(state)
-      Section.SETTINGS -> SettingsSection(state)
+      // Profil enfant sans code adulte saisi : jamais d'accès direct (ex. rubrique restaurée)
+      Section.SETTINGS -> if (state.profile?.kids == true && adultPins.isNotEmpty() && !settingsUnlocked) HomeSection(state) else SettingsSection(state)
     }
     }
     TopNav(
@@ -130,12 +140,19 @@ fun HomeScreen(state: AppState) {
         current = if (section == Section.GUIDE) Section.LIVE else section,
         onSelect = { setSection(it) },
         onSearch = { setSection(Section.SEARCH) },
-        onSettings = { setSection(Section.SETTINGS) },
+        onSettings = { openSettings() },
         avatar = state.profile?.avatar ?: 0,
         currentFocus = navFocus,
         contentFocus = contentFocus,
         extra = if (state.audio.queue.isNotEmpty()) ({ com.izicom.promax.ui.components.NowPlayingPill(state) }) else null,
     )
+    if (askSettingsPin) {
+      PinDialog(
+          title = "Code PIN adulte pour les Paramètres",
+          onDone = { pin -> if (pin in adultPins) { askSettingsPin = false; settingsUnlocked = true; setSection(Section.SETTINGS); true } else false },
+          onCancel = { askSettingsPin = false },
+      )
+    }
   }
 }
 

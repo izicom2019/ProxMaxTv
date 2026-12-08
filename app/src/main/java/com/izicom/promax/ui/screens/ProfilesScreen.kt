@@ -51,6 +51,8 @@ fun ProfilesScreen(state: AppState) {
   val profiles by state.repo.store.profiles.collectAsState(initial = LocalStore.DEFAULT_PROFILES)
   var editing by remember { mutableStateOf(false) }
   var askPin by remember { mutableStateOf<Profile?>(null) }
+  // Réglages d'un profil protégé : son code PIN d'abord
+  var askEditPin by remember { mutableStateOf<Profile?>(null) }
   var edit by remember { mutableStateOf<Profile?>(null) }
   val scope = rememberCoroutineScope()
   val first = remember { FocusRequester() }
@@ -77,7 +79,7 @@ fun ProfilesScreen(state: AppState) {
               modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
               onClick = {
                 when {
-                  editing -> edit = p
+                  editing -> if (p.pin != null) askEditPin = p else edit = p
                   p.pin != null -> askPin = p
                   else -> open(p)
                 }
@@ -107,6 +109,13 @@ fun ProfilesScreen(state: AppState) {
             } else false
           },
           onCancel = { askPin = null },
+      )
+    }
+    askEditPin?.let { p ->
+      PinDialog(
+          title = "Code PIN de ${p.name}",
+          onDone = { pin -> if (pin == p.pin) { askEditPin = null; edit = p; true } else false },
+          onCancel = { askEditPin = null },
       )
     }
     edit?.let { p -> ProfileEditor(state, p, onClose = { edit = null }) }
