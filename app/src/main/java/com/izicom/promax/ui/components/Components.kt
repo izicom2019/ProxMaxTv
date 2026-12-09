@@ -33,6 +33,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -145,7 +147,8 @@ fun PosterCard(
     /** false = affiche seule (grilles Films/Séries) : le titre de la sélection est affiché une fois en haut. */
     showText: Boolean = true,
 ) {
-  Column(modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  // Accessibilité : une seule description par affiche (au lieu d'un élément par texte / image)
+  Column(modifier.width(width).clearAndSetSemantics { contentDescription = title }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     TvBox(onClick = onClick, modifier = Modifier.width(width).height(height), color = Pm.Surface) {
       Placeholder(title, Modifier.fillMaxSize())
       if (!image.isNullOrBlank()) {
@@ -155,8 +158,8 @@ fun PosterCard(
         val scope = rememberCoroutineScope()
         key(attempt) {
           AsyncImage(
-              model = image,
-              contentDescription = title,
+              model = smallPoster(image),
+              contentDescription = null,
               modifier = Modifier.fillMaxSize(),
               contentScale = ContentScale.Crop,
               onError = { if (attempt < 3) scope.launch { delay(1500L * (attempt + 1)); attempt++ } },
@@ -284,3 +287,11 @@ fun Modifier.bleed(): Modifier = this.layout { m, c ->
   val p = m.measure(cc)
   layout((p.width - e).coerceAtLeast(0), p.height) { p.place(-e, 0) }
 }
+
+
+/**
+ * Affiche TMDB en petite taille (342 px de large) : les affiches sont montrées en ~210×315 px,
+ * inutile de télécharger et décoder la version d'origine (très lourd sur les box faibles).
+ */
+fun smallPoster(url: String): String =
+    if ("image.tmdb.org/t/p/" in url) url.replace(Regex("/t/p/[^/]+/"), "/t/p/w342/") else url

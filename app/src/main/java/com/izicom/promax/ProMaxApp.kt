@@ -38,6 +38,8 @@ class ProMaxApp : Application(), SingletonImageLoader.Factory {
           // Affiches et logos gardés en cache : défilement plus fluide, moins de rechargements
           // Box faible : affiches décodées en RGB_565 (moitié moins de mémoire, défilement plus léger)
           .let { if (com.izicom.promax.ui.Perf.lite) it.allowRgb565(true) else it }
+          // 2 images décodées à la fois au maximum : le décodage ne prend plus tout le processeur à l'interface
+          .decoderCoroutineContext(kotlinx.coroutines.Dispatchers.Default.limitedParallelism(2))
           .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, 0.20).build() }
           .diskCache { coil3.disk.DiskCache.Builder().directory(with(okio.Path.Companion) { context.cacheDir.resolve("images").toOkioPath() }).maxSizeBytes(200L * 1024 * 1024).build() }
           .build()
