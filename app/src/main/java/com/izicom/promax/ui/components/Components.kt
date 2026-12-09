@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -77,12 +76,11 @@ fun TvBox(
   Box(
       modifier =
           modifier
-              // Mode léger (Mali-450…) : ni zoom (couche à part), ni halo, ni découpe arrondie à chaque image :
-              // le fond et le cadre rouge arrondis suffisent, les affiches sont arrondies une fois au chargement.
-              .then(if (Perf.lite) Modifier else Modifier.scale(scale))
+              .scale(scale)
               // Repère de sélection unique dans toute l'app : halo + cadre rouge ProMax
+              // (halo coupé en mode léger : les ombres colorées saturent les petits GPU, le cadre rouge suffit)
               .then(if (focused && !Perf.lite) Modifier.shadow(14.dp, shape, ambientColor = Pm.Red, spotColor = Pm.Red) else Modifier)
-              .then(if (Perf.lite) Modifier else Modifier.clip(shape))
+              .clip(shape)
               .background(if (focused) focusedColor else color)
               .border(3.dp, if (focused) Pm.Red else Color.Transparent, shape)
               // Appui long sur OK (télécommande) ou long toucher : action secondaire (ex. favori)
@@ -147,29 +145,18 @@ fun PosterCard(
 ) {
   Column(modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     TvBox(onClick = onClick, modifier = Modifier.width(width).height(height), color = Pm.Surface) {
-      // Mode léger : le titre de remplacement n'est dessiné que tant que l'affiche n'est pas là
-      var loaded by remember(image) { mutableStateOf(false) }
-      if (!(Perf.lite && loaded)) Placeholder(title, Modifier.fillMaxSize())
+      Placeholder(title, Modifier.fillMaxSize())
       if (!image.isNullOrBlank()) {
         // Affiche en échec (serveur saturé à l'ouverture de la grille) : on la redemande
         // jusqu'à 3 fois, au lieu d'attendre qu'on quitte puis revienne sur l'écran.
         var attempt by remember(image) { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
         key(attempt) {
-          val ctx = androidx.compose.ui.platform.LocalContext.current
-          val model = remember(image, Perf.lite) {
-            if (!Perf.lite) image
-            else coil3.request.ImageRequest.Builder(ctx).data(image)
-                // coins arrondis appliqués une seule fois à l'image (au lieu d'une découpe à chaque affichage)
-                .transformations(coil3.transform.RoundedCornersTransformation(21f))
-                .build()
-          }
           AsyncImage(
-              model = model,
+              model = image,
               contentDescription = title,
               modifier = Modifier.fillMaxSize(),
               contentScale = ContentScale.Crop,
-              onSuccess = { loaded = true },
               onError = { if (attempt < 3) scope.launch { delay(1500L * (attempt + 1)); attempt++ } },
           )
         }
