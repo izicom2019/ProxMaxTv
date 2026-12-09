@@ -33,6 +33,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.izicom.promax.R
+import com.izicom.promax.ui.Perf
 import com.izicom.promax.ui.theme.Pm
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -49,23 +50,27 @@ enum class Scrim { LEFT, HEAVY, BOTTOM }
  */
 @Composable
 fun Backdrop(image: String?, fallback: Int, scrim: Scrim = Scrim.LEFT) {
+  // Le voile du haut (lisibilité du menu) est fusionné dans le dégradé vertical de chaque mode :
+  // un calque plein écran de moins à dessiner à chaque image.
+  val heavyLite = Perf.lite && scrim == Scrim.HEAVY
   Box(Modifier.fillMaxSize().background(Pm.Bg)) {
-    AsyncImage(
-        model = if (image.isNullOrBlank()) BACKDROPS[fallback.mod(BACKDROPS.size)] else image,
-        contentDescription = null,
-        modifier = Modifier.fillMaxSize(),
-        contentScale = ContentScale.Crop,
-    )
+    // HEAVY en mode léger : l'image serait presque invisible sous le voile → fond uni, rien d'autre
+    if (!heavyLite) {
+      AsyncImage(
+          model = if (image.isNullOrBlank()) BACKDROPS[fallback.mod(BACKDROPS.size)] else image,
+          contentDescription = null,
+          modifier = Modifier.fillMaxSize(),
+          contentScale = ContentScale.Crop,
+      )
+    }
     when (scrim) {
       Scrim.LEFT -> {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF507070A), 0.38f to Color(0xC707070A), 0.7f to Color(0x4007070A), 1f to Color(0x7307070A))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.38f to Color.Transparent, 0.75f to Color(0xD907070A), 1f to Pm.Bg)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xD907070A), 0.22f to Color.Transparent, 0.38f to Color.Transparent, 0.75f to Color(0xD907070A), 1f to Pm.Bg)))
       }
-      Scrim.HEAVY -> Box(Modifier.fillMaxSize().background(Color(0xCC07070A)))
-      Scrim.BOTTOM -> Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x3307070A), 0.5f to Color(0x8C07070A), 1f to Color(0xFA07070A))))
+      Scrim.HEAVY -> if (!heavyLite) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xF707070A), 0.22f to Color(0xCC07070A), 1f to Color(0xCC07070A))))
+      Scrim.BOTTOM -> Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xE007070A), 0.22f to Color(0x5907070A), 0.5f to Color(0x8C07070A), 1f to Color(0xFA07070A))))
     }
-    // voile du haut pour le menu
-    Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(0f to Color(0xD907070A), 1f to Color.Transparent)))
   }
 }
 

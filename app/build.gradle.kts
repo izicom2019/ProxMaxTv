@@ -112,6 +112,8 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.datastore.preferences)
+  // Précompile le code Compose au 1er lancement (APK installé hors Play Store) : moins de saccades
+  implementation(libs.profileinstaller)
 
   debugImplementation(libs.compose.ui.tooling)
 }

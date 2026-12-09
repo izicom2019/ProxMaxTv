@@ -25,6 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.izicom.promax.ui.Perf
 import com.izicom.promax.ui.theme.Pm
 
 /**
@@ -61,13 +68,16 @@ fun TvBox(
 ) {
   val source = remember { MutableInteractionSource() }
   val focused by source.collectIsFocusedAsState()
-  val scale by animateFloatAsState(if (focused) focusScale else 1f, label = "focus")
+  val target = if (focused) focusScale else 1f
+  // Box faible : zoom instantané (une animation redessine la carte une vingtaine de fois)
+  val scale = if (Perf.lite) target else animateFloatAsState(target, label = "focus").value
   Box(
       modifier =
           modifier
               .scale(scale)
               // Repère de sélection unique dans toute l'app : halo + cadre rouge ProMax
-              .then(if (focused) Modifier.shadow(14.dp, shape, ambientColor = Pm.Red, spotColor = Pm.Red) else Modifier)
+              // (halo coupé en mode léger : les ombres colorées saturent les petits GPU, le cadre rouge suffit)
+              .then(if (focused && !Perf.lite) Modifier.shadow(14.dp, shape, ambientColor = Pm.Red, spotColor = Pm.Red) else Modifier)
               .clip(shape)
               .background(if (focused) focusedColor else color)
               .border(3.dp, if (focused) Pm.Red else Color.Transparent, shape)
@@ -135,7 +145,19 @@ fun PosterCard(
     TvBox(onClick = onClick, modifier = Modifier.width(width).height(height), color = Pm.Surface) {
       Placeholder(title, Modifier.fillMaxSize())
       if (!image.isNullOrBlank()) {
-        AsyncImage(image, title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        // Affiche en échec (serveur saturé à l'ouverture de la grille) : on la redemande
+        // jusqu'à 3 fois, au lieu d'attendre qu'on quitte puis revienne sur l'écran.
+        var attempt by remember(image) { mutableIntStateOf(0) }
+        val scope = rememberCoroutineScope()
+        key(attempt) {
+          AsyncImage(
+              model = image,
+              contentDescription = title,
+              modifier = Modifier.fillMaxSize(),
+              contentScale = ContentScale.Crop,
+              onError = { if (attempt < 3) scope.launch { delay(1500L * (attempt + 1)); attempt++ } },
+          )
+        }
       }
       if (progress != null) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x99000000))) {

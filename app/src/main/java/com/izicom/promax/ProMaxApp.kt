@@ -26,13 +26,14 @@ class ProMaxApp : Application(), SingletonImageLoader.Factory {
       runCatching { java.io.File(filesDir, "crash.txt").writeText(e.stackTraceToString().take(4000)) }
       previous?.uncaughtException(t, e)
     }
+    com.izicom.promax.ui.Perf.init(this)
     repository = Repository(this, LocalStore(this))
     updater = Updater(this)
   }
 
   override fun newImageLoader(context: PlatformContext): ImageLoader =
       ImageLoader.Builder(context)
-          .components { add(OkHttpNetworkFetcherFactory(callFactory = { Http.client })) }
+          .components { add(OkHttpNetworkFetcherFactory(callFactory = { Http.images })) }
           // Affiches et logos gardés en cache : défilement plus fluide, moins de rechargements
           .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, 0.20).build() }
           .diskCache { coil3.disk.DiskCache.Builder().directory(with(okio.Path.Companion) { context.cacheDir.resolve("images").toOkioPath() }).maxSizeBytes(200L * 1024 * 1024).build() }
