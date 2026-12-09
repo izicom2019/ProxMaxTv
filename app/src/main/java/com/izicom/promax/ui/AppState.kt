@@ -58,6 +58,8 @@ class AppState(val app: ProMaxApp) {
 
   /** Accueil : dernière carte ouverte (même principe). Vrai après la 1re mise au point du menu. */
   var homeLastKey: String? = null
+  /** Titre « À la une » choisi pour cette session. */
+  var heroKey: String? = null
 
   /** Recherches déjà faites (retour instantané). */
   val searchCache = mutableMapOf<String, Pair<List<com.izicom.promax.data.model.Movie>, List<com.izicom.promax.data.model.Series>>>()

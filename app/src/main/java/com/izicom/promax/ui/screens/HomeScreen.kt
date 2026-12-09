@@ -72,6 +72,18 @@ enum class Section(val label: String) {
   SETTINGS("Paramètres"),
 }
 
+/** Choix du titre « À la une » parmi les films et séries chargés. */
+fun pickHero(movies: List<com.izicom.promax.data.model.Movie>, series: List<com.izicom.promax.data.model.Series>): Any? {
+  fun y(s: String?) = s?.take(4)?.toIntOrNull()
+  data class C(val o: Any, val year: Int, val plot: Boolean)
+  val all = series.filter { !it.poster.isNullOrBlank() }.mapNotNull { s -> y(s.year)?.let { C(s, it, !s.plot.isNullOrBlank()) } } +
+      movies.filter { !it.poster.isNullOrBlank() }.mapNotNull { m -> y(m.year)?.let { C(m, it, !m.plot.isNullOrBlank()) } }
+  if (all.isEmpty()) return series.firstOrNull { !it.poster.isNullOrBlank() } ?: movies.firstOrNull { !it.poster.isNullOrBlank() }
+  val now = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+  val pool = all.filter { it.year == now }.ifEmpty { all.filter { it.year == now - 1 } }.ifEmpty { val max = all.maxOf { it.year }; all.filter { it.year == max } }
+  return pool.sortedByDescending { it.plot }.take(5).random().o
+}
+
 /** Rubriques réglables de la barre du haut, dans l'ordre d'origine (Accueil reste toujours en premier). */
 val NAV_DEFAULT = listOf(Section.LIVE, Section.MOVIES, Section.SERIES, Section.AUDIO, Section.QURAN, Section.MYLIST, Section.YOUTUBE)
 
@@ -244,8 +256,14 @@ private fun HomeSection(state: AppState) {
     if (state.homeLastKey != null) { kotlinx.coroutines.delay(120); runCatching { restore.requestFocus() } }
   }
   fun mark(k: String) = if (k == state.homeLastKey) Modifier.focusRequester(restore) else Modifier
-  val hero = series.firstOrNull { !it.poster.isNullOrBlank() } ?: series.firstOrNull()
-  val heroMovie = if (hero == null) movies.firstOrNull { !it.poster.isNullOrBlank() } else null
+  // À la une : un titre récent (année en cours, sinon l'année d'avant, sinon le plus récent),
+  // avec affiche (et résumé si possible), tiré au hasard parmi les 5 plus récents, fixe pendant la session.
+  val pick = remember(movies.size, series.size) {
+    state.heroKey?.let { k -> series.firstOrNull { "s:${it.id}" == k } ?: movies.firstOrNull { "m:${it.id}" == k } }
+        ?: pickHero(movies, series)?.also { state.heroKey = if (it is com.izicom.promax.data.model.Series) "s:${it.id}" else "m:${(it as com.izicom.promax.data.model.Movie).id}" }
+  }
+  val hero = pick as? com.izicom.promax.data.model.Series
+  val heroMovie = pick as? com.izicom.promax.data.model.Movie
 
   Backdrop(hero?.poster ?: heroMovie?.poster, fallback = 0, scrim = Scrim.LEFT)
 

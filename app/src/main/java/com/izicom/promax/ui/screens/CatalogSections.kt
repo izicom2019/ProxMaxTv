@@ -341,7 +341,8 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
         val batch = ArrayList<Any>()
         val pages = coroutineScope {
           (first until first + n).map { p ->
-            async {
+            // Réseau + lecture des pages hors du fil de l'affichage
+            async(kotlinx.coroutines.Dispatchers.IO) {
               try { if (serie) src.seriesPage(tabId, p) else src.moviesPage(tabId, p) }
               catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { null }
             }
@@ -371,19 +372,23 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
   val shown: List<Any> = if (plain) list else filtered
   val shownSize by androidx.compose.runtime.rememberUpdatedState(shown.size)
 
-  // Tout le catalogue du serveur se charge à la suite, 2 pages à la fois.
-  // Pendant la navigation à la télécommande, pause (reprise 1,5 s après le dernier appui),
-  // sauf si on approche du bas de ce qui est déjà chargé.
-  LaunchedEffect(tabId, loading, end, page) {
-    if (loading || end || failed > 5) return@LaunchedEffect
-    if (failed > 0) kotlinx.coroutines.delay(2_000L * failed)
-    while (list.isNotEmpty()) {
-      val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-      val near = last >= shownSize - 30
-      if (near || System.currentTimeMillis() - cache.lastNav > 1_500) break
-      kotlinx.coroutines.delay(250)
+  // Chargement à la demande (comme en 2.0.53) : 2 pages à l'ouverture, puis 2 pages d'avance
+  // dès qu'on approche du bas de ce qui est chargé.
+  LaunchedEffect(tabId) { if (list.isEmpty()) loadMore(2) }
+  val nearEnd by remember(tabId) {
+    androidx.compose.runtime.derivedStateOf {
+      val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+      last >= 0 && last >= shownSize - 24
     }
+  }
+  LaunchedEffect(nearEnd, page, loading, end) {
+    if (!nearEnd || loading || end || failed > 5) return@LaunchedEffect
+    if (failed > 0) kotlinx.coroutines.delay(2_000L * failed)
     loadMore(2)
+  }
+  // Filtre actif avec peu de résultats : on charge d'autres pages pour remplir l'écran
+  LaunchedEffect(filter, shownSize, loading, end) {
+    if (!plain && shownSize < 24 && !loading && !end && failed <= 5) loadMore(2)
   }
 
   // Années présentes dans les titres chargés, pour le menu Année (recalcul toutes les ~10 pages)
