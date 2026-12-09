@@ -260,6 +260,14 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
     goNext()
   }
   BackHandler(enabled = showNext && !ended && !panel) { nextDismissed = true }
+  // Fin d'un film / du dernier épisode : « Lecture terminée » 3 s puis retour à la fiche (vu, « Revoir »)
+  val finished = ended && !hasNext && !item.isLive
+  LaunchedEffect(finished) {
+    if (!finished) return@LaunchedEffect
+    saveProgress()
+    delay(3_000)
+    if (state.current === route) state.back()
+  }
   BackHandler(enabled = scrub != null && !panel) { scrub = null }
 
   LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -322,6 +330,7 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
                 Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                   when {
                     showNext -> goNext()
+                    finished -> state.back()
                     scrub != null -> applyScrub()
                     else -> if (e?.isPlaying == true) e.pause() else e?.resume()
                   }
@@ -353,7 +362,13 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
     if (liveChannel != null && banner && !chList) LiveBanner(state, liveChannel, Modifier.align(Alignment.BottomCenter))
     if (item.isLive && chList) LiveChannelList(state, item.key, onOptions = { chList = false; panel = true }) { chList = false }
 
-    if (!item.isLive && (overlay || scrub != null) && !panel) {
+    if (finished) {
+      Column(Modifier.align(Alignment.Center).background(Color(0xCC000000), RoundedCornerShape(16.dp)).padding(horizontal = 40.dp, vertical = 24.dp),
+          horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Lecture terminée", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        Text("Retour à la fiche…", color = Pm.Soft)
+      }
+    } else if (!item.isLive && (overlay || scrub != null) && !panel) {
       VodOverlay(item, position, duration, buffered, scrub, playing)
     }
     if (showNext) {
