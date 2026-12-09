@@ -142,6 +142,8 @@ fun PosterCard(
     progress: Float? = null,
     width: Dp = 150.dp,
     height: Dp = 222.dp,
+    /** false = affiche seule (grilles Films/Séries) : le titre de la sélection est affiché une fois en haut. */
+    showText: Boolean = true,
 ) {
   Column(modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     TvBox(onClick = onClick, modifier = Modifier.width(width).height(height), color = Pm.Surface) {
@@ -167,8 +169,8 @@ fun PosterCard(
         }
       }
     }
-    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    if (subtitle != null) {
+    if (showText) Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (showText && subtitle != null) {
       Text(subtitle, style = MaterialTheme.typography.labelMedium, color = Pm.Muted, maxLines = 1)
     }
   }

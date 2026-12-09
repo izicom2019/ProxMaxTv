@@ -410,8 +410,11 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
     }
   }
 
+  // Titre de l'affiche sélectionnée, affiché une seule fois au-dessus de la grille (comme Netflix)
+  val focusedItem = remember(tabId) { mutableStateOf<Any?>(null) }
   if (list.isEmpty()) { if (!end) LoadingVod() else EmptyVod(state, title); return }
   if (shown.isEmpty()) { Text(if (end) "Aucun titre ne correspond aux filtres." else "Recherche de titres correspondants…", color = Pm.Soft); return }
+  SelectedTitle(focusedItem)
   LazyVerticalGrid(modifier = Modifier.bleed().onPreviewKeyEvent { cache.lastNav = System.currentTimeMillis(); false },
       state = grid,
       columns = GridCells.Adaptive(150.dp),
@@ -421,14 +424,32 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
   ) {
     items(shown.size, key = { key(shown[it]) }) { i ->
       val k = key(shown[i])
-      val m = if (k == cache.lastKey) Modifier.focusRequester(restore) else Modifier
-      when (val it = shown[i]) {
-        is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.SeriesDetail(it)) }, m, subtitle = it.year, progress = state.watched("series:${it.id}"), width = 140.dp, height = 200.dp)
-        is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.MovieDetail(it)) }, m, subtitle = it.year, progress = state.watched("movie:${it.id}"), width = 140.dp, height = 200.dp)
+      val o = shown[i]
+      val m = (if (k == cache.lastKey) Modifier.focusRequester(restore) else Modifier)
+          .onFocusChanged { if (it.hasFocus) focusedItem.value = o }
+      when (val it = o) {
+        is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.SeriesDetail(it)) }, m, subtitle = it.year, progress = state.watched("series:${it.id}"), width = 140.dp, height = 200.dp, showText = false)
+        is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.MovieDetail(it)) }, m, subtitle = it.year, progress = state.watched("movie:${it.id}"), width = 140.dp, height = 200.dp, showText = false)
       }
     }
     // Indicateur seulement en bas de la liste (pas à chaque page chargée en fond)
     if (loading && (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= shown.size - 8) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { LoadingVod() }
+  }
+}
+
+/** Titre · année · note de l'affiche sélectionnée (une seule ligne, hauteur fixe : la grille ne bouge pas). */
+@Composable
+private fun SelectedTitle(item: androidx.compose.runtime.State<Any?>) {
+  val o = item.value
+  val (t, y, r) = when (o) {
+    is com.izicom.promax.data.model.Movie -> Triple(o.title, o.year, o.rating)
+    is com.izicom.promax.data.model.Series -> Triple(o.title, o.year, o.rating)
+    else -> Triple("", null, null)
+  }
+  Row(Modifier.height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Text(t, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    y?.takeIf { it.isNotBlank() }?.let { Text(it.take(4), color = Pm.Soft) }
+    r?.takeIf { it.isNotBlank() && it != "0" }?.let { Text("★ $it", color = Pm.Soft) }
   }
 }
 
