@@ -330,6 +330,7 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
   val scope = androidx.compose.runtime.rememberCoroutineScope()
 
   /** Charge [n] pages suivantes en parallèle (n > 1 quand un filtre est actif), ajoutées dans l'ordre. */
+  var failed by remember(tabId) { mutableStateOf(0) }
   fun loadMore(n: Int = 1) {
     if (loading || end || tabId == null || src == null) return
     loading = true
@@ -340,11 +341,14 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
           (first until first + n).map { p ->
             async {
               try { if (serie) src.seriesPage(tabId, p) else src.moviesPage(tabId, p) }
-              catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { emptyList() }
+              catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { null }
             }
           }.awaitAll()
         }
         for (got in pages) {
+          // Page en échec (réseau / serveur) : on s'arrête là et on réessaiera, ce n'est pas la fin du catalogue
+          if (got == null) { failed++; break }
+          failed = 0
           val known = list.map { key(it) }.toHashSet()
           // le serveur renvoie parfois deux fois le même titre (dans une page ou d'une page à l'autre)
           val fresh = got.distinctBy { key(it) }.filter { key(it) !in known }
@@ -356,20 +360,15 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
       }
     }
   }
-  LaunchedEffect(tabId) { if (list.isEmpty()) loadMore() }
+  // Tout le catalogue du serveur se charge à la suite, 2 pages à la fois, sans attendre qu'on descende
+  LaunchedEffect(tabId, loading, end, page) {
+    if (loading || end || failed > 5) return@LaunchedEffect
+    if (failed > 0) kotlinx.coroutines.delay(2_000L * failed)
+    loadMore(2)
+  }
   // Filtres appliqués aux titres chargés ; s'il en reste peu, on charge d'autres pages
   val shown = remember(filter, list.size) { applyFilter(list, filter) }
-  // Près du bas (12 dernières affiches) → page suivante
-  val nearEnd by remember(tabId) {
-    androidx.compose.runtime.derivedStateOf {
-      val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-      shown.isNotEmpty() && last >= shown.size - 12
-    }
-  }
-  LaunchedEffect(nearEnd, page) { if (nearEnd) loadMore(if (filter.active) 4 else 1) }
 
-  // Filtre actif (ex. une année) : 4 pages à la fois jusqu'à remplir l'écran, la suite en descendant
-  LaunchedEffect(filter, list.size, end, loading) { if (filter.active && shown.size < 24 && !end && !loading) loadMore(4) }
 
   // Années réellement présentes dans les titres chargés, pour le menu Année
   val years = remember(list.size) { list.mapNotNull { yearOf(it) }.filter { it >= 2010 }.distinct().sortedDescending() }
