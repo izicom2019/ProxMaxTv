@@ -1,5 +1,7 @@
 package com.izicom.promax.data
 
+import com.izicom.promax.data.remote.Http
+import kotlinx.coroutines.launch
 import android.annotation.SuppressLint
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -22,7 +24,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.coroutineScope
 
-/** Catalogue complet chargé au démarrage (gardé en mémoire). */
+/** Catalogue complet chargé au démarrage (gardé en mémoire, et sur la box pour un démarrage immédiat). */
+@kotlinx.serialization.Serializable
 data class Catalog(
     val liveCategories: List<Category> = emptyList(),
     val channels: List<Channel> = emptyList(),
@@ -157,6 +160,7 @@ class Repository(private val context: Context, val store: LocalStore) {
   }
 
   suspend fun logout() {
+    runCatching { catalogFile().delete(); java.io.File(context.filesDir, "vod").deleteRecursively() }
     com.izicom.promax.data.remote.AudioSource.reset()
     store.clearSession()
     session = null
@@ -174,10 +178,29 @@ class Repository(private val context: Context, val store: LocalStore) {
     }
   }
 
-  /** Charge tout le catalogue en parallèle ; [onStep] fait avancer la barre de chargement. */
-  suspend fun loadCatalog(onStep: (Float, String) -> Unit) = coroutineScope {
+  private fun catalogFile() = java.io.File(context.filesDir, "catalog_${(session?.code ?: "x").hashCode()}.json")
+  private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+  /**
+   * Démarrage : si le catalogue est déjà sur la box, il s'affiche tout de suite et la version du serveur
+   * est rechargée en fond (utilisée dès l'écran suivant). Sinon, chargement normal avec la barre.
+   */
+  suspend fun loadCatalog(onStep: (Float, String) -> Unit) {
     runCatching { loadHidden() }
     runCatching { com.izicom.promax.player.StreamQuality.current = store.quality.first() }
+    val cached = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+      runCatching { Http.json.decodeFromString(Catalog.serializer(), catalogFile().readText()) }.getOrNull()
+    }
+    if (cached != null && (cached.channels.isNotEmpty() || cached.movies.isNotEmpty())) {
+      catalog = cached
+      onStep(1f, "Prêt")
+      background.launch { runCatching { fetchCatalog { _, _ -> } } }
+      return
+    }
+    fetchCatalog(onStep)
+  }
+
+  private suspend fun fetchCatalog(onStep: (Float, String) -> Unit) = coroutineScope {
     val src = source ?: return@coroutineScope
     onStep(0.1f, "Chargement des chaînes…")
     val lc = async { src.liveCategories() }
@@ -192,6 +215,8 @@ class Repository(private val context: Context, val store: LocalStore) {
     onStep(0.75f, "Chargement des séries…")
     val series = sc.await() to se.await()
     catalog = Catalog(live.first, live.second, movies.first, movies.second, series.first, series.second)
+    // Gardé sur la box pour le prochain démarrage
+    runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { catalogFile().writeText(Http.json.encodeToString(Catalog.serializer(), catalog)) } }
     onStep(1f, "Prêt")
   }
 

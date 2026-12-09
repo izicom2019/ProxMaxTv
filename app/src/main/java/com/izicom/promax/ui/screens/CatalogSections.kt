@@ -361,6 +361,8 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
         }
         // Une seule mise à jour de la grille pour toutes les pages reçues
         if (batch.isNotEmpty()) list.addAll(batch)
+        // Les 2 premières pages sont gardées sur la box : affichage immédiat à la prochaine ouverture
+        if (first == 1 && batch.isNotEmpty()) saveVodCache(state, serie, tabId, list.take(60))
       } finally {
         loading = false
       }
@@ -374,7 +376,26 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
 
   // Chargement à la demande (comme en 2.0.53) : 2 pages à l'ouverture, puis 2 pages d'avance
   // dès qu'on approche du bas de ce qui est chargé.
-  LaunchedEffect(tabId) { if (list.isEmpty()) loadMore(2) }
+  LaunchedEffect(tabId) {
+    if (list.isNotEmpty() || tabId == null || src == null) return@LaunchedEffect
+    val saved = readVodCache(state, serie, tabId)
+    if (saved.isEmpty()) { loadMore(2); return@LaunchedEffect }
+    // Liste gardée sur la box : affichée tout de suite, puis comparée au serveur sans bloquer
+    saved.forEach { cache.keys.add(key(it)) }
+    list.addAll(saved); page = 2
+    val fresh = runCatching {
+      kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        (1..2).flatMap { p -> if (serie) src.seriesPage(tabId, p) else src.moviesPage(tabId, p) }
+      }
+    }.getOrNull().orEmpty().distinctBy { key(it) }
+    if (fresh.isEmpty()) return@LaunchedEffect
+    saveVodCache(state, serie, tabId, fresh)
+    // Nouveautés sur le serveur : on remplace seulement si l'utilisateur n'a pas encore bougé
+    if (fresh.map { key(it) } != saved.take(fresh.size).map { key(it) } && cache.lastNav == 0L) {
+      cache.keys.clear(); fresh.forEach { cache.keys.add(key(it)) }
+      list.clear(); list.addAll(fresh); page = 2
+    }
+  }
   val nearEnd by remember(tabId) {
     androidx.compose.runtime.derivedStateOf {
       val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -417,6 +438,9 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
   SelectedTitle(focusedItem)
   LazyVerticalGrid(modifier = Modifier.bleed().onPreviewKeyEvent { cache.lastNav = System.currentTimeMillis(); false },
       state = grid,
+      // Rangées suivantes préparées à l'avance (pendant les temps morts) et rangées passées gardées prêtes :
+      // plus d'à-coup quand une nouvelle rangée apparaît
+      cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 260.dp, behind = 260.dp, isNonScrollCachingEnabled = true),
       columns = GridCells.Adaptive(150.dp),
       contentPadding = PaddingValues(start = BLEED, top = 8.dp, bottom = 40.dp),
       horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -434,6 +458,30 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
     }
     // Indicateur seulement en bas de la liste (pas à chaque page chargée en fond)
     if (loading && (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= shown.size - 8) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { LoadingVod() }
+  }
+}
+
+private fun vodFile(state: AppState, serie: Boolean, tabId: String) =
+    java.io.File(java.io.File(state.app.filesDir, "vod").apply { mkdirs() }, "${if (serie) "s" else "m"}_${tabId.hashCode()}.json")
+
+/** Premières pages d'un onglet Films/Séries gardées sur la box. */
+private suspend fun readVodCache(state: AppState, serie: Boolean, tabId: String): List<Any> =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+      runCatching {
+        val txt = vodFile(state, serie, tabId).readText()
+        if (serie) com.izicom.promax.data.remote.Http.json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(com.izicom.promax.data.model.Series.serializer()), txt)
+        else com.izicom.promax.data.remote.Http.json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(com.izicom.promax.data.model.Movie.serializer()), txt)
+      }.getOrDefault(emptyList())
+    }
+
+private fun saveVodCache(state: AppState, serie: Boolean, tabId: String, items: List<Any>) {
+  val copy = items.toList()
+  kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+    runCatching {
+      val txt = if (serie) com.izicom.promax.data.remote.Http.json.encodeToString(kotlinx.serialization.builtins.ListSerializer(com.izicom.promax.data.model.Series.serializer()), copy.filterIsInstance<com.izicom.promax.data.model.Series>())
+      else com.izicom.promax.data.remote.Http.json.encodeToString(kotlinx.serialization.builtins.ListSerializer(com.izicom.promax.data.model.Movie.serializer()), copy.filterIsInstance<com.izicom.promax.data.model.Movie>())
+      vodFile(state, serie, tabId).writeText(txt)
+    }
   }
 }
 

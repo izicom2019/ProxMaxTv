@@ -1,5 +1,6 @@
 package com.izicom.promax
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.os.Bundle
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
@@ -66,7 +67,11 @@ class MainActivity : ComponentActivity() {
         val audioOn = state.audio.queue.isNotEmpty()
         val video = state.current is Route.Player || state.current is Route.Trailer
         Box(
-            Modifier.fillMaxSize().background(Pm.Bg).onPreviewKeyEvent { e ->
+            Modifier.fillMaxSize().background(Pm.Bg)
+                // Box faible : l'app ne décrit plus son écran aux services d'accessibilité de la box
+                // (ex. service du fabricant toujours actif), ce travail ralentissait chaque appui
+                .then(if (com.izicom.promax.ui.Perf.lite) Modifier.clearAndSetSemantics { } else Modifier)
+                .onPreviewKeyEvent { e ->
               if (e.type == KeyEventType.KeyDown) com.izicom.promax.ui.Perf.repeating = e.nativeKeyEvent.repeatCount > 0
               // Touches multimédia de la télécommande : pilotent la musique depuis n'importe quel écran
               if (!audioOn || video || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
