@@ -143,7 +143,9 @@ fun <T> TopNav(
           .fillMaxWidth()
           .height(108.dp)
           // Opaque sous le menu, fondu seulement sous la ligne : le texte qui défile ne se voit plus derrière
-          .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Pm.Bg, 0.74f to Pm.Bg, 1f to Color.Transparent))
+          // Mode léger : couleur unie (pas de dégradé transparent sur toute la largeur)
+          .then(if (com.izicom.promax.ui.Perf.lite) Modifier.background(Pm.Bg)
+                else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Pm.Bg, 0.74f to Pm.Bg, 1f to Color.Transparent)))
           .padding(start = 40.dp, end = 40.dp, bottom = 28.dp)
           .then(if (contentFocus != null) Modifier.focusProperties { down = contentFocus } else Modifier),
       verticalAlignment = Alignment.CenterVertically,
