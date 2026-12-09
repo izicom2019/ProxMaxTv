@@ -71,7 +71,8 @@ fun TvBox(
   val focused by source.collectIsFocusedAsState()
   val target = if (focused) focusScale else 1f
   // Box faible : zoom instantané (une animation redessine la carte une vingtaine de fois)
-  val scale = if (Perf.lite) target else animateFloatAsState(target, label = "focus").value
+  // Zoom vif (0,12 s, sans effet ressort) ; instantané en mode léger
+  val scale = if (Perf.lite) target else animateFloatAsState(target, androidx.compose.animation.core.tween(120), label = "focus").value
   Box(
       modifier =
           modifier

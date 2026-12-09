@@ -12,6 +12,23 @@ import android.os.Build
 object Perf {
   var lite: Boolean = false
     private set
+  /** Détection automatique (avant le choix de l'utilisateur). */
+  var autoLite: Boolean = false
+    private set
+  /** Puce / modèle lus sur l'appareil (affichés dans Paramètres). */
+  var chip: String = ""
+    private set
+  /** Choix de l'utilisateur : "auto", "on", "off" (appliqué au prochain lancement). */
+  var choice: String = "auto"
+    private set
+
+  /** Touche maintenue (répétition) : on défile sans animation pour suivre la télécommande. */
+  @Volatile var repeating: Boolean = false
+
+  fun setChoice(context: Context, v: String) {
+    choice = v
+    context.getSharedPreferences("perf", Context.MODE_PRIVATE).edit().putString("lite", v).apply()
+  }
 
   /** Puces dont le GPU ne suit pas les effets de l'interface en 1080p. */
   private val WEAK_SOCS = listOf(
@@ -27,7 +44,11 @@ object Perf {
       if (Build.VERSION.SDK_INT >= 31) add(Build.SOC_MODEL)
       add(sysProp("ro.board.platform"))
     }.joinToString(" ").lowercase()
-    lite = am?.isLowRamDevice == true || WEAK_SOCS.any { it in ids }
+    autoLite = am?.isLowRamDevice == true || WEAK_SOCS.any { it in ids }
+    chip = listOf(Build.MANUFACTURER, Build.MODEL, if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else "", sysProp("ro.board.platform"), Build.HARDWARE)
+        .filter { it.isNotBlank() && it != "unknown" }.distinct().joinToString(" · ")
+    choice = context.getSharedPreferences("perf", Context.MODE_PRIVATE).getString("lite", "auto") ?: "auto"
+    lite = when (choice) { "on" -> true; "off" -> false; else -> autoLite }
   }
 
   private fun sysProp(key: String): String = runCatching {

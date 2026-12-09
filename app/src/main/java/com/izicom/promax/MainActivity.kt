@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     val app = application as ProMaxApp
     setContent {
-      ProMaxTheme { TvCanvas {
+      ProMaxTheme { TvCanvas { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides com.izicom.promax.ui.FastScroll) {
         val state = remember { AppState(app) }
         // Vérifie les mises à jour GitHub une fois au lancement, sans bloquer l'app
         LaunchedEffect(Unit) { state.pendingUpdate = app.updater.check() }
@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         val video = state.current is Route.Player || state.current is Route.Trailer
         Box(
             Modifier.fillMaxSize().background(Pm.Bg).onPreviewKeyEvent { e ->
+              if (e.type == KeyEventType.KeyDown) com.izicom.promax.ui.Perf.repeating = e.nativeKeyEvent.repeatCount > 0
               // Touches multimédia de la télécommande : pilotent la musique depuis n'importe quel écran
               if (!audioOn || video || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
               when (e.key) {
@@ -106,7 +107,7 @@ class MainActivity : ComponentActivity() {
             if (state.current !is Route.Player) UpdateDialog(state, rel)
           }
         }
-      }
+      } }
       }
     }
   }

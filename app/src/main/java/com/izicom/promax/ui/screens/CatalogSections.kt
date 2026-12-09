@@ -295,7 +295,8 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
   var tab by rememberSaveable(title, lang) { mutableStateOf(tabs.firstOrNull()?.id) }
   val tabId = tab?.takeIf { id -> tabs.any { it.id == id } } ?: tabs.firstOrNull()?.id
 
-  Backdrop(null, fallback = if (serie) 2 else 6, scrim = Scrim.HEAVY)
+  // Fond uni derrière la grille (pas d'image plein écran à redessiner à chaque défilement)
+  Box(Modifier.fillMaxSize().background(Pm.Bg))
   Column(Modifier.fillMaxSize().padding(start = 52.dp, top = 96.dp, end = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     // Titre seul, puis les langues sur leur propre ligne (plus de chips coupées contre le titre)
     Text(title, style = MaterialTheme.typography.headlineMedium)

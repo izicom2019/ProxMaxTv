@@ -200,6 +200,18 @@ fun SettingsSection(state: AppState) {
       }
     }
 
+    Block("Mode léger") {
+      val perf = com.izicom.promax.ui.Perf
+      var choice by remember { mutableStateOf(perf.choice) }
+      Text("Coupe les effets (halo, animations, image de fond) pour les box et télés peu puissantes. Appliqué au prochain lancement de l'app.", color = Pm.Muted)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("auto" to "Auto", "on" to "Activé", "off" to "Désactivé").forEach { (k, l) ->
+          Chip(l, k == choice, { choice = k; perf.setChoice(state.app, k) })
+        }
+      }
+      Text("Appareil : ${perf.chip} · détection auto : ${if (perf.autoLite) "box faible" else "puissante"} · mode léger ${if (perf.lite) "actif" else "inactif"}", color = Pm.Soft, style = MaterialTheme.typography.labelMedium)
+    }
+
     Block("Qualité d'image") {
       val quality by state.repo.store.quality.collectAsState(initial = com.izicom.promax.data.model.Quality.AUTO)
       Text("Auto ${com.izicom.promax.data.model.Quality.AUTO.hint} : la qualité baisse si la connexion faiblit, puis remonte, pour éviter les coupures.", color = Pm.Muted)
