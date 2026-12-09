@@ -337,6 +337,7 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
     scope.launch {
       try {
         val first = page + 1
+        val batch = ArrayList<Any>()
         val pages = coroutineScope {
           (first until first + n).map { p ->
             async {
@@ -349,29 +350,43 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
           // Page en échec (réseau / serveur) : on s'arrête là et on réessaiera, ce n'est pas la fin du catalogue
           if (got == null) { failed++; break }
           failed = 0
-          val known = list.map { key(it) }.toHashSet()
+          if (cache.keys.isEmpty() && list.isNotEmpty()) list.forEach { cache.keys.add(key(it)) }
           // le serveur renvoie parfois deux fois le même titre (dans une page ou d'une page à l'autre)
-          val fresh = got.distinctBy { key(it) }.filter { key(it) !in known }
+          val fresh = got.filter { cache.keys.add(key(it)) }
+          // Page vide, ou que des titres déjà vus (le serveur répète sa dernière page) : fin du catalogue
           if (fresh.isEmpty()) { end = true; break }
-          list.addAll(fresh); page++
+          batch.addAll(fresh); page++
         }
+        // Une seule mise à jour de la grille pour toutes les pages reçues
+        if (batch.isNotEmpty()) list.addAll(batch)
       } finally {
         loading = false
       }
     }
   }
-  // Tout le catalogue du serveur se charge à la suite, 2 pages à la fois, sans attendre qu'on descende
+  // Filtres / tri : calculés seulement s'ils sont actifs (sinon la liste telle quelle, sans copie)
+  val plain = !filter.active && filter.sort == 0
+  val filtered = remember(filter, if (plain) -1 else list.size) { if (plain) emptyList() else applyFilter(list, filter) }
+  val shown: List<Any> = if (plain) list else filtered
+  val shownSize by androidx.compose.runtime.rememberUpdatedState(shown.size)
+
+  // Tout le catalogue du serveur se charge à la suite, 2 pages à la fois.
+  // Pendant la navigation à la télécommande, pause (reprise 1,5 s après le dernier appui),
+  // sauf si on approche du bas de ce qui est déjà chargé.
   LaunchedEffect(tabId, loading, end, page) {
     if (loading || end || failed > 5) return@LaunchedEffect
     if (failed > 0) kotlinx.coroutines.delay(2_000L * failed)
+    while (list.isNotEmpty()) {
+      val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+      val near = last >= shownSize - 30
+      if (near || System.currentTimeMillis() - cache.lastNav > 1_500) break
+      kotlinx.coroutines.delay(250)
+    }
     loadMore(2)
   }
-  // Filtres appliqués aux titres chargés ; s'il en reste peu, on charge d'autres pages
-  val shown = remember(filter, list.size) { applyFilter(list, filter) }
 
-
-  // Années réellement présentes dans les titres chargés, pour le menu Année
-  val years = remember(list.size) { list.mapNotNull { yearOf(it) }.filter { it >= 2010 }.distinct().sortedDescending() }
+  // Années présentes dans les titres chargés, pour le menu Année (recalcul toutes les ~10 pages)
+  val years = remember(list.size / 200, list.isEmpty()) { list.mapNotNull { yearOf(it) }.filter { it >= 2010 }.distinct().sortedDescending() }
   FilterBar(filter, years, shown.size, onFilter)
 
   // Retour de la fiche : sélection remise sur l'affiche ouverte (position de défilement conservée)
@@ -391,7 +406,7 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
 
   if (list.isEmpty()) { if (!end) LoadingVod() else EmptyVod(state, title); return }
   if (shown.isEmpty()) { Text(if (end) "Aucun titre ne correspond aux filtres." else "Recherche de titres correspondants…", color = Pm.Soft); return }
-  LazyVerticalGrid(modifier = Modifier.bleed(), 
+  LazyVerticalGrid(modifier = Modifier.bleed().onPreviewKeyEvent { cache.lastNav = System.currentTimeMillis(); false },
       state = grid,
       columns = GridCells.Adaptive(150.dp),
       contentPadding = PaddingValues(start = BLEED, top = 8.dp, bottom = 40.dp),
@@ -406,7 +421,8 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
         is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.MovieDetail(it)) }, m, subtitle = it.year, progress = state.watched("movie:${it.id}"), width = 140.dp, height = 200.dp)
       }
     }
-    if (loading) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { LoadingVod() }
+    // Indicateur seulement en bas de la liste (pas à chaque page chargée en fond)
+    if (loading && (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= shown.size - 8) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { LoadingVod() }
   }
 }
 

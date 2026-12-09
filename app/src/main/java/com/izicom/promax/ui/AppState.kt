@@ -44,6 +44,10 @@ class AppState(val app: ProMaxApp) {
   /** Pages Films/Séries déjà chargées + position de défilement, gardées quand on ouvre une fiche. */
   class VodPage {
     val items = mutableStateListOf<Any>()
+    /** Clés déjà chargées (anti-doublons sans reparcourir toute la liste). */
+    val keys = HashSet<String>()
+    /** Dernier appui télécommande dans la grille : le chargement de fond se met en pause pendant la navigation. */
+    var lastNav = 0L
     var page by mutableStateOf(0)
     var end by mutableStateOf(false)
     var loading by mutableStateOf(false)

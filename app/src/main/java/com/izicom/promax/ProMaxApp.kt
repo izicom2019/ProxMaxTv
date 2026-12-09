@@ -1,5 +1,6 @@
 package com.izicom.promax
 
+import coil3.request.allowRgb565
 import android.app.Application
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -35,6 +36,8 @@ class ProMaxApp : Application(), SingletonImageLoader.Factory {
       ImageLoader.Builder(context)
           .components { add(OkHttpNetworkFetcherFactory(callFactory = { Http.images })) }
           // Affiches et logos gardés en cache : défilement plus fluide, moins de rechargements
+          // Box faible : affiches décodées en RGB_565 (moitié moins de mémoire, défilement plus léger)
+          .let { if (com.izicom.promax.ui.Perf.lite) it.allowRgb565(true) else it }
           .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, 0.20).build() }
           .diskCache { coil3.disk.DiskCache.Builder().directory(with(okio.Path.Companion) { context.cacheDir.resolve("images").toOkioPath() }).maxSizeBytes(200L * 1024 * 1024).build() }
           .build()
