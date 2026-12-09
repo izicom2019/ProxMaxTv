@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.BLEED
+import com.izicom.promax.ui.components.bleed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -298,13 +300,13 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
     // Titre seul, puis les langues sur leur propre ligne (plus de chips coupées contre le titre)
     Text(title, style = MaterialTheme.typography.headlineMedium)
     if (langs.size > 1 || langs.firstOrNull()?.isNotBlank() == true) {
-      LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(end = 24.dp)) {
+      LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp)) {
         items(langs) { l -> Chip(l.ifBlank { "Tout" }, l == lang, { lang = l }) }
       }
     }
     // Sous-onglets seulement s'il y en a plusieurs
     if (tabs.size > 1) {
-      LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(tabs) { c -> Chip(splitLang(c).second, c.id == tabId, { tab = c.id }) } }
+      LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) { items(tabs) { c -> Chip(splitLang(c).second, c.id == tabId, { tab = c.id }) } }
     }
 
     var filter by rememberSaveable(title) { mutableStateOf(VodFilter()) }
@@ -390,10 +392,10 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
 
   if (list.isEmpty()) { if (!end) LoadingVod() else EmptyVod(state, title); return }
   if (shown.isEmpty()) { Text(if (end) "Aucun titre ne correspond aux filtres." else "Recherche de titres correspondants…", color = Pm.Soft); return }
-  LazyVerticalGrid(
+  LazyVerticalGrid(modifier = Modifier.bleed(), 
       state = grid,
       columns = GridCells.Adaptive(150.dp),
-      contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
+      contentPadding = PaddingValues(start = BLEED, top = 8.dp, bottom = 40.dp),
       horizontalArrangement = Arrangement.spacedBy(18.dp),
       verticalArrangement = Arrangement.spacedBy(22.dp),
   ) {

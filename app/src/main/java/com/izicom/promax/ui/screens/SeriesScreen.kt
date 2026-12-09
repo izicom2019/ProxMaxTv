@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.BLEED
+import com.izicom.promax.ui.components.bleed
 import com.izicom.promax.ui.components.Backdrop
 import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.background
@@ -146,7 +148,7 @@ fun SeriesScreen(state: AppState, series: Series) {
 
     // --- Saisons + épisodes ---
     Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp)).background(Color(0xB8121216)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) {
         itemsIndexed(details?.seasons?.keys?.toList().orEmpty()) { _, s ->
           Chip("Saison $s", s == season, { season = s; focusedIndex = 0 })
         }
@@ -159,7 +161,7 @@ fun SeriesScreen(state: AppState, series: Series) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
           Text("Aller à", style = MaterialTheme.typography.labelMedium, color = Pm.Muted, modifier = Modifier.padding(horizontal = 6.dp))
-          LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          LazyRow(Modifier.bleed().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) {
             itemsIndexed((episodes.indices step RANGE).toList()) { _, from ->
               val to = minOf(from + RANGE, episodes.size)
               Chip("${episodes[from].number}–${episodes[to - 1].number}", focusedIndex in from until to, { jumpTo(from) })

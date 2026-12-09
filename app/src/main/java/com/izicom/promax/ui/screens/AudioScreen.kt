@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.BLEED
+import com.izicom.promax.ui.components.bleed
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.ui.focus.focusRequester
@@ -120,7 +122,7 @@ fun AudioSection(state: AppState, quran: Boolean) {
           style = MaterialTheme.typography.headlineMedium, maxLines = 1,
       )
       if (artist == null && opened == null) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(kinds) { k -> Chip(label(k), k == kind, { kind = k }) } }
+        LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) { items(kinds) { k -> Chip(label(k), k == kind, { kind = k }) } }
       }
     }
     val o = opened
@@ -140,9 +142,9 @@ private fun Grid(list: List<AudioItem>?, round: Boolean, onOpen: (AudioItem) -> 
   when {
     list == null -> Text("Chargement…", color = Pm.Soft)
     list.isEmpty() -> Empty()
-    else -> LazyVerticalGrid(
+    else -> LazyVerticalGrid(modifier = Modifier.bleed(), 
         columns = GridCells.Adaptive(176.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = BLEED, top = 8.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {

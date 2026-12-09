@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
@@ -264,4 +265,19 @@ fun VSpace(h: Dp) = Spacer(Modifier.height(h))
 @Composable
 fun Centered(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Row(modifier, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { content() }
+}
+
+
+/** Marge intérieure des rangées / grilles : la carte sélectionnée grossit sans être coupée à gauche. */
+val BLEED = 16.dp
+
+/**
+ * Élargit la rangée de [BLEED] vers la gauche (dans la marge de l'écran) ; avec contentPadding start = BLEED,
+ * le 1er élément reste aligné sur les titres mais a la place de grossir au focus.
+ */
+fun Modifier.bleed(): Modifier = this.layout { m, c ->
+  val e = BLEED.roundToPx()
+  val cc = if (c.hasBoundedWidth) c.copy(minWidth = c.minWidth, maxWidth = c.maxWidth + e) else c
+  val p = m.measure(cc)
+  layout((p.width - e).coerceAtLeast(0), p.height) { p.place(-e, 0) }
 }

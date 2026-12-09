@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.BLEED
+import com.izicom.promax.ui.components.bleed
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -92,7 +94,7 @@ fun BouquetsPanel(state: AppState, onClose: () -> Unit) {
         PmButton("Terminé", onClick = onClose, primary = true)
       }
     }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) {
       items(groups.size) { i ->
         val (label, l) = groups[i]
         Chip("$label  ${l.count { it.id !in hidden }}/${l.size}", i == tab, { tab = i; moving = null })

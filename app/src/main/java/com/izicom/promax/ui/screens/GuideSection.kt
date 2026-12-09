@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.BLEED
+import com.izicom.promax.ui.components.bleed
 import com.izicom.promax.ui.components.Backdrop
 import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +71,7 @@ fun GuideSection(state: AppState) {
         Text(sel.second.description, color = Pm.Soft, maxLines = 1)
       }
     }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 40.dp)) {
+    LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(start = BLEED, end = 40.dp)) {
       items(cats) { c -> Chip(c.name, c.id == cat, { cat = c.id }) }
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 40.dp, end = 40.dp)) {
@@ -93,7 +95,7 @@ private fun GuideRow(state: AppState, ch: Channel, onFocus: (EpgEntry) -> Unit) 
     if (epg.isEmpty()) {
       Text("Pas de programme disponible", color = Pm.Faint, modifier = Modifier.align(Alignment.CenterVertically))
     }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) {
       items(epg) { e ->
         val live = now in e.startMs until e.endMs
         val past = e.endMs <= now

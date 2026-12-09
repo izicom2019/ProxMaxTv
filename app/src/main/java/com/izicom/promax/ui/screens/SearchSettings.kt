@@ -1,5 +1,7 @@
 package com.izicom.promax.ui.screens
 
+import com.izicom.promax.ui.components.BLEED
+import com.izicom.promax.ui.components.bleed
 import com.izicom.promax.ui.components.Backdrop
 import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.background
@@ -146,19 +148,19 @@ fun SearchSection(state: AppState) {
     if (movies.isNotEmpty()) item {
       Column {
         SectionTitle("Films")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(movies, key = { "m:" + it.id + it.categoryId }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year, progress = state.watched("movie:${m.id}")) } }
+        LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) { items(movies, key = { "m:" + it.id + it.categoryId }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = m.year, progress = state.watched("movie:${m.id}")) } }
       }
     }
     if (series.isNotEmpty()) item {
       Column {
         SectionTitle("Séries")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(series, key = { "s:" + it.id + it.categoryId }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year, progress = state.watched("series:${s.id}")) } }
+        LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) { items(series, key = { "s:" + it.id + it.categoryId }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year, progress = state.watched("series:${s.id}")) } }
       }
     }
     if (channels.isNotEmpty()) item {
       Column {
         SectionTitle("Chaînes")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(channels, key = { it.uid }) { c -> ChannelChip(c) { playChannel(state, c) } } }
+        LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) { items(channels, key = { it.uid }) { c -> ChannelChip(c) { playChannel(state, c) } } }
       }
     }
   }
