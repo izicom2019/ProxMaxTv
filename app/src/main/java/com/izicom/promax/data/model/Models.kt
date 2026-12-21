@@ -63,6 +63,8 @@ data class Series(
     val plot: String? = null,
     val genre: String? = null,
     val variant: String? = null,
+    /** Image de fond (paysage) donnée par le serveur dans la fiche détaillée. */
+    val backdrop: String? = null,
 )
 
 /** Série suivie (commencée ou dans Ma liste) : nombre d'épisodes connu et nouveauté à signaler. */

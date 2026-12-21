@@ -300,7 +300,8 @@ class ProMaxSource : CatalogSource {
     val o = (ProMaxApi.get("/api/v3.0/promax/vod/$route/info?id=${series.id}") as? ProMaxApi.Result.Ok)?.value as? JsonObject
         ?: return SeriesDetails(series, emptyMap())
     val genres = (o["category"] as? JsonArray).orEmpty().mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-    val full = series.copy(plot = o.strOrNull("description") ?: series.plot, genre = genres.take(2).joinToString(", ").ifBlank { series.genre })
+    val full = series.copy(plot = o.strOrNull("description") ?: series.plot, genre = genres.take(2).joinToString(", ").ifBlank { series.genre },
+        backdrop = o.strOrNull("background_image") ?: o.strOrNull("backdrop"))
     val seasons = sortedMapOf<Int, List<Episode>>()
     (o["saisons"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.forEachIndexed { si, s ->
       val sn = parseNum(s.str("season"), SEASON_RX) ?: (si + 1)

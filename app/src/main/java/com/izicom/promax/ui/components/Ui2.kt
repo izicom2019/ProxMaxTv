@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +49,27 @@ enum class Scrim { LEFT, HEAVY, BOTTOM }
  * Fond plein écran : image (affiche du serveur ou décor intégré) + voiles noirs.
  * LEFT = texte à gauche lisible ; HEAVY = listes ; BOTTOM = démarrage.
  */
+/**
+ * Fond des fiches Film / Série.
+ * Vraie image de fond (paysage) si le serveur en donne une ; sinon plus d'affiche étirée :
+ * un voile de couleurs tiré de l'affiche (décodée en 16×24 px puis agrandie = flou doux, très léger),
+ * assombri, l'affiche nette restant affichée comme une jaquette.
+ */
+@Composable
+fun DetailBackdrop(backdrop: String?, poster: String?, fallback: Int) {
+  if (!backdrop.isNullOrBlank() && backdrop != poster) { Backdrop(backdrop, fallback, Scrim.LEFT); return }
+  val ctx = androidx.compose.ui.platform.LocalContext.current
+  Box(Modifier.fillMaxSize().background(Pm.Bg)) {
+    if (!poster.isNullOrBlank()) {
+      val req = remember(poster) { coil3.request.ImageRequest.Builder(ctx).data(poster).size(16, 24).build() }
+      AsyncImage(req, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.55f,
+          filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+    }
+    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF207070A), 0.55f to Color(0xB307070A), 1f to Color(0x6607070A))))
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xD907070A), 0.25f to Color.Transparent, 0.7f to Color.Transparent, 1f to Pm.Bg)))
+  }
+}
+
 @Composable
 fun Backdrop(image: String?, fallback: Int, scrim: Scrim = Scrim.LEFT) {
   // Le voile du haut (lisibilité du menu) est fusionné dans le dégradé vertical de chaque mode :

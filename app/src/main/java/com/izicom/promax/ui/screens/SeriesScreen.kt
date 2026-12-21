@@ -3,6 +3,7 @@ package com.izicom.promax.ui.screens
 import com.izicom.promax.ui.components.BLEED
 import com.izicom.promax.ui.components.bleed
 import com.izicom.promax.ui.components.Backdrop
+import com.izicom.promax.ui.components.DetailBackdrop
 import com.izicom.promax.ui.components.Scrim
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -123,13 +124,14 @@ fun SeriesScreen(state: AppState, series: Series) {
 
   val resumeIndex = episodes.indexOfFirst { progress.containsKey("ep:${it.id}") }.takeIf { it >= 0 }
 
-  Backdrop(series.poster, fallback = series.id.hashCode(), scrim = Scrim.LEFT)
+  DetailBackdrop(details?.series?.backdrop, series.poster, fallback = series.id.hashCode())
   Row(Modifier.fillMaxSize().padding(start = 52.dp, end = 40.dp, top = 40.dp, bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
     // --- Fiche de la série ---
     Column(Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Box(Modifier.fillMaxWidth().height(214.dp).clip(RoundedCornerShape(18.dp))) {
         Placeholder(series.title, Modifier.fillMaxSize())
-        AsyncImage(series.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        // Image paysage si le serveur en a une, sinon le haut de l'affiche (visages / titre)
+        AsyncImage(details?.series?.backdrop ?: series.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
       }
       Text(series.title, style = MaterialTheme.typography.headlineMedium, maxLines = 2)
       val d = details?.series ?: series
