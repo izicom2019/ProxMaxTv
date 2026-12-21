@@ -83,6 +83,8 @@ fun AudioSection(state: AppState, quran: Boolean) {
     AudioKind.PLAYLIST -> "Playlists"
   }
   var kind by rememberSaveable(quran) { mutableStateOf(kinds.first()) }
+  // Musique : onglet Radios (direct) à côté des albums de l'éditeur
+  var radios by rememberSaveable(quran) { mutableStateOf(false) }
   var items by remember(quran, kind) { mutableStateOf<List<AudioItem>?>(null) }
   var artist by remember(quran) { mutableStateOf<AudioItem?>(null) }
   var artistAlbums by remember(quran, artist) { mutableStateOf<List<AudioItem>?>(null) }
@@ -122,13 +124,17 @@ fun AudioSection(state: AppState, quran: Boolean) {
           style = MaterialTheme.typography.headlineMedium, maxLines = 1,
       )
       if (artist == null && opened == null) {
-        LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) { items(kinds) { k -> Chip(label(k), k == kind, { kind = k }) } }
+        LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) {
+          items(kinds) { k -> Chip(label(k), k == kind && !radios, { kind = k; radios = false }) }
+          if (!quran) item { Chip("Radios", radios, { radios = true }) }
+        }
       }
     }
     val o = opened
     when {
       o != null && isCurrent -> LargePlayer(audio, o, onEq = { eqOpen = true }, onStop = { audio.stop(); opened = null })
       o != null -> Tracks(audio, quran, o)
+      radios && !quran && artist == null -> RadioPane(state)
       artist != null -> Grid(artistAlbums, round = false) { opened = it }
       else -> Grid(items, round = kind == AudioKind.ARTIST) { if (it.kind == AudioKind.ARTIST) artist = it else opened = it }
     }
@@ -357,4 +363,62 @@ private fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, label: 
 private fun mmss(ms: Long): String {
   val s = ms / 1000
   return "%d:%02d".format(s / 60, s % 60)
+}
+
+
+private val RADIO_COUNTRIES = listOf("FR" to "France", "TN" to "Tunisie", "MA" to "Maroc", "DZ" to "Algérie", "BE" to "Belgique", "CA" to "Canada", null to "Monde")
+private val RADIO_GENRES = listOf(null to "Tout", "pop" to "Hits", "hip hop" to "Rap", "rnb" to "RnB", "rai" to "Raï", "arabic" to "Oriental", "jazz" to "Jazz", "classical" to "Classique", "rock" to "Rock", "electronic" to "Électro", "news" to "Infos")
+
+/** Onglet Radios : pays + genre, grille des stations les plus écoutées ; OK = écouter (⏮ ⏭ = station précédente / suivante). */
+@Composable
+private fun RadioPane(state: AppState) {
+  val audio = state.audio
+  var country by rememberSaveable { mutableStateOf<String?>("FR") }
+  var genre by rememberSaveable { mutableStateOf<String?>(null) }
+  var list by remember(country, genre) { mutableStateOf<List<com.izicom.promax.data.remote.Station>?>(null) }
+  var error by remember(country, genre) { mutableStateOf<String?>(null) }
+  LaunchedEffect(country, genre) {
+    runCatching { com.izicom.promax.data.remote.RadioSource.stations(country, genre) }
+        .onSuccess { list = it }.onFailure { error = "Radios indisponibles pour le moment (${it.message})" ; list = emptyList() }
+  }
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 4.dp, bottom = 4.dp)) {
+      items(RADIO_COUNTRIES) { (c, l) -> Chip(l, c == country, { country = c }) }
+    }
+    LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 4.dp, bottom = 4.dp)) {
+      items(RADIO_GENRES) { (g, l) -> Chip(l, g == genre, { genre = g }) }
+    }
+    val l = list
+    when {
+      l == null -> Text("Chargement des radios…", color = Pm.Soft)
+      l.isEmpty() -> Text(error ?: "Aucune radio pour ce choix.", color = Pm.Soft)
+      else -> {
+        val tracks = remember(l) { l.map { AudioTrack(it.id, it.name, it.tags.ifBlank { "Radio en direct" }, it.url, it.logo) } }
+        val origin = remember(country, genre) {
+          AudioItem("radio:$country:$genre", "Radios", RADIO_GENRES.firstOrNull { it.first == genre }?.second, null, AudioKind.PLAYLIST)
+        }
+        LazyVerticalGrid(modifier = Modifier.bleed(),
+            columns = GridCells.Adaptive(150.dp),
+            contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 8.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+          items(l.size, key = { l[it].id }) { i ->
+            val s = l[i]
+            val now = audio.current?.id == s.id && audio.queue.isNotEmpty()
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              TvBox(onClick = { audio.play(tracks, i, "Radios", origin, false) }, modifier = Modifier.size(140.dp), shape = RoundedCornerShape(14.dp), color = Color(0xFF1C1C22)) {
+                if (s.logo != null) AsyncImage(s.logo, null, Modifier.fillMaxSize().padding(14.dp), contentScale = ContentScale.Fit)
+                else Text(s.name.take(10), style = MaterialTheme.typography.titleSmall, modifier = Modifier.align(Alignment.Center))
+                if (now) Text("● En direct", style = MaterialTheme.typography.labelSmall, color = Color.White,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Pm.Red, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+              }
+              Text(s.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.width(140.dp))
+              Text(s.tags.ifBlank { "Radio en direct" }, style = MaterialTheme.typography.labelMedium, color = Pm.Muted, maxLines = 1, modifier = Modifier.width(140.dp))
+            }
+          }
+        }
+      }
+    }
+  }
 }

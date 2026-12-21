@@ -32,6 +32,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -267,7 +272,19 @@ private fun HomeSection(state: AppState) {
 
   Backdrop(hero?.poster ?: heroMovie?.poster, fallback = 0, scrim = Scrim.LEFT)
 
-  LazyColumn(contentPadding = PaddingValues(start = 52.dp, top = 100.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+  // ▲ depuis la 1re rangée : retour sur « Regarder » de l'affiche à la une, page remontée tout en haut
+  // (l'affiche sortie de l'écran n'est plus chargée, la flèche ne la trouvait pas)
+  val homeList = androidx.compose.foundation.lazy.rememberLazyListState()
+  val heroBtn = remember { FocusRequester() }
+  val upToHero = Modifier.onPreviewKeyEvent { e ->
+    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionUp) {
+      scope.launch { homeList.scrollToItem(0); kotlinx.coroutines.delay(60); runCatching { heroBtn.requestFocus() } }
+      true
+    } else false
+  }
+  val resumeAny = progress.isNotEmpty()
+  val favAny = channels.any { "live:${it.uid}" in favorites }
+  LazyColumn(state = homeList, contentPadding = PaddingValues(start = 52.dp, top = 100.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
     item {
       Column(Modifier.widthIn(max = 620.dp).padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (hero != null) "À LA UNE · SÉRIE" else "À LA UNE · FILM", style = MaterialTheme.typography.labelLarge, color = Pm.RedText)
@@ -279,7 +296,7 @@ private fun HomeSection(state: AppState) {
         }
         hero?.plot?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Pm.Soft, maxLines = 3) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          PillButton("Regarder", icon = PmIcons.Play, primary = true, onClick = {
+          PillButton("Regarder", icon = PmIcons.Play, primary = true, modifier = Modifier.focusRequester(heroBtn).onFocusChanged { if (it.isFocused) scope.launch { homeList.animateScrollToItem(0) } }, onClick = {
             hero?.let { state.go(Route.SeriesDetail(it)) } ?: heroMovie?.let { state.go(Route.MovieDetail(it)) }
           })
           val favKey = hero?.let { "series:${it.id}" } ?: heroMovie?.let { "movie:${it.id}" }
@@ -298,7 +315,7 @@ private fun HomeSection(state: AppState) {
     if (resume.isNotEmpty()) item {
       Column {
         SectionTitle("Continuer à regarder")
-        LazyRow(modifier = Modifier.bleed().focusRestorer(), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(start = BLEED, end = 40.dp, top = 6.dp, bottom = 6.dp)) {
+        LazyRow(modifier = Modifier.bleed().focusRestorer().then(upToHero), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(start = BLEED, end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(resume.distinctBy { it.key }, key = { it.key }) { r ->
             LandscapeCard(
                 title = r.title,
@@ -318,7 +335,7 @@ private fun HomeSection(state: AppState) {
     if (favChannels.isNotEmpty()) item {
       Column {
         SectionTitle("Mes chaînes favorites")
-        LazyRow(modifier = Modifier.bleed().focusRestorer(), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(start = BLEED, end = 40.dp, top = 6.dp, bottom = 6.dp)) {
+        LazyRow(modifier = Modifier.bleed().focusRestorer().then(if (!resumeAny) upToHero else Modifier), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(start = BLEED, end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(favChannels, key = { it.uid }) { c -> ChannelChip(c) { playChannel(state, c) } }
         }
       }
@@ -326,7 +343,7 @@ private fun HomeSection(state: AppState) {
     if (movies.isNotEmpty()) item {
       Column {
         SectionTitle("Nouveautés films")
-        LazyRow(modifier = Modifier.bleed().focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = BLEED, end = 40.dp, top = 6.dp, bottom = 6.dp)) {
+        LazyRow(modifier = Modifier.bleed().focusRestorer().then(if (!resumeAny && !favAny) upToHero else Modifier), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = BLEED, end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(movies.take(40).distinctBy { it.id }, key = { "m:" + it.id }) { m ->
             PosterCard(m.title, m.poster, { state.homeLastKey = "m:" + m.id; state.go(Route.MovieDetail(m)) }, mark("m:" + m.id), subtitle = m.year, progress = state.watched("movie:${m.id}"), width = 140.dp, height = 206.dp)
           }
