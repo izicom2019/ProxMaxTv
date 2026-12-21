@@ -115,6 +115,8 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   var boost by remember { mutableStateOf(100) }
   var tracksVersion by remember { mutableIntStateOf(0) }
   var ended by remember(item.key) { mutableStateOf(false) }
+  // Pause demandée par l'utilisateur : jamais confondue avec une fin de vidéo
+  var userPaused by remember(item.key) { mutableStateOf(false) }
   // Avance / retour façon Netflix : position visée pendant qu'on appuie sur ◀ ▶ (null = pas en cours)
   var scrub by remember(item.key) { mutableStateOf<Long?>(null) }
   var scrubAt by remember { mutableLongStateOf(0L) }
@@ -234,9 +236,12 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
         position = it.positionMs
         duration = it.durationMs
         buffered = it.bufferedMs
-        // Flux qui ne signale pas sa fin : image figée à moins de 2,5 s de la fin pendant 3 s = terminé
-        if (!item.isLive && duration > 0 && duration - position < 2_500 && position == before) {
-          if (++stall >= 6) ended = true
+        // Flux qui ne signale pas sa fin (il reste « en chargement » ou figé) :
+        // image figée à moins de 2,5 s de la fin pendant 3 s, ou dans les 3 derniers % pendant 8 s = terminé
+        val nearTheEnd = duration - position < 2_500
+        val lastPercent = position >= duration * 0.97
+        if (!item.isLive && !userPaused && duration > 0 && (nearTheEnd || lastPercent) && position == before) {
+          if (++stall >= (if (nearTheEnd) 6 else 16)) ended = true
         } else stall = 0
       }
       // ◀ ▶ relâchés depuis 1,5 s : on va à la position choisie
@@ -312,7 +317,7 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
                 ok -> { chList = true; true }
                 ev.key == Key.Menu -> { panel = true; true }
                 ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight -> { wake(); true }
-                ev.key == Key.MediaPlayPause -> { if (e?.isPlaying == true) e.pause() else e?.resume(); true }
+                ev.key == Key.MediaPlayPause -> { if (e?.isPlaying == true) { e.pause(); userPaused = true } else { e?.resume(); userPaused = false }; true }
                 else -> false
               }
             } else {
@@ -332,15 +337,15 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
                     showNext -> goNext()
                     finished -> state.back()
                     scrub != null -> applyScrub()
-                    else -> if (e?.isPlaying == true) e.pause() else e?.resume()
+                    else -> if (e?.isPlaying == true) { e.pause(); userPaused = true } else { e?.resume(); userPaused = false }
                   }
                   wake(); true
                 }
                 Key.DirectionDown, Key.Menu -> { panel = true; true }
                 Key.DirectionUp -> { wake(); true }
-                Key.MediaPlayPause -> { if (e?.isPlaying == true) e.pause() else e?.resume(); wake(); true }
-                Key.MediaPlay -> { e?.resume(); wake(); true }
-                Key.MediaPause -> { e?.pause(); wake(); true }
+                Key.MediaPlayPause -> { if (e?.isPlaying == true) { e.pause(); userPaused = true } else { e?.resume(); userPaused = false }; wake(); true }
+                Key.MediaPlay -> { e?.resume(); userPaused = false; wake(); true }
+                Key.MediaPause -> { e?.pause(); userPaused = true; wake(); true }
                 Key.MediaNext -> { goNext(); true }
                 else -> { wake(); false }
               }

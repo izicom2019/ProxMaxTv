@@ -20,7 +20,15 @@ object FastScroll : BringIntoViewSpec {
   override val scrollAnimationSpec: AnimationSpec<Float>
     get() = if (Perf.repeating || Perf.lite) instant else quick
 
+  /** Marge autour de l'élément sélectionné : son zoom et son halo restent entiers à l'écran. */
+  private const val MARGIN = 40f
+
   override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+    if (size + 2 * MARGIN <= containerSize) return distance(offset - MARGIN, size + 2 * MARGIN, containerSize)
+    return distance(offset, size, containerSize)
+  }
+
+  private fun distance(offset: Float, size: Float, containerSize: Float): Float {
     val trailing = offset + size
     return when {
       offset >= 0 && trailing <= containerSize -> 0f

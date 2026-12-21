@@ -38,6 +38,7 @@ class LocalStore(private val context: Context) {
     val quality = stringPreferencesKey("quality")
     fun progress(profile: String) = stringPreferencesKey("progress_$profile")
     fun favorites(profile: String) = stringPreferencesKey("fav_$profile")
+    fun watched(profile: String) = stringPreferencesKey("watched_$profile")
   }
 
   private fun <T> read(p: Preferences, key: Preferences.Key<String>, ser: KSerializer<T>, def: T): T =
@@ -77,7 +78,16 @@ class LocalStore(private val context: Context) {
         // On garde les 60 plus récents ; un contenu terminé sort de "Continuer à regarder"
         val next = if (finished) m - pr.key else m + (pr.key to pr)
         next.values.sortedByDescending { it.updatedAt }.take(60).associateBy { it.key }
+      }.also {
+        // Terminé : gardé dans la liste des titres vus (« Vu » sur l'épisode, « Revoir » sur le film)
+        if (pr.durationMs > 0 && pr.positionMs > pr.durationMs * 0.95) markWatched(profile, pr.key)
       }
+
+  /** Titres vus jusqu'au bout (clés « movie:… », « ep:… »), par profil, sans limite. */
+  fun watched(profile: String): Flow<Set<String>> =
+      context.store.data.map { read(it, K.watched(profile), favSet, emptySet()) }
+  suspend fun markWatched(profile: String, key: String) =
+      update(K.watched(profile), favSet, emptySet()) { it + key }
 
   // --- Favoris ("Ma liste") ---
   private val favSet = SetSerializer(String.serializer())

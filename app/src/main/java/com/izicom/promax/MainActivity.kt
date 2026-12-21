@@ -42,6 +42,8 @@ class MainActivity : ComponentActivity() {
     setContent {
       ProMaxTheme { TvCanvas { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides com.izicom.promax.ui.FastScroll) {
         val state = remember { AppState(app) }
+        // Vérification par adb : « am start -n …/com.izicom.promax.MainActivity --es section MOVIES »
+        LaunchedEffect(Unit) { intent?.getStringExtra("section")?.let { state.homeSection = it.uppercase() } }
         // Vérifie les mises à jour GitHub une fois au lancement, sans bloquer l'app
         LaunchedEffect(Unit) { state.pendingUpdate = app.updater.check() }
         BackHandler(enabled = state.stack.size > 1) { state.back() }

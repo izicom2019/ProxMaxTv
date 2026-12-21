@@ -69,6 +69,7 @@ private const val RANGE = 20
 fun SeriesScreen(state: AppState, series: Series) {
   val profileId = state.profile?.id ?: "p1"
   val progress by state.repo.store.progress(profileId).collectAsState(initial = emptyMap())
+  val watchedSet by state.repo.store.watched(profileId).collectAsState(initial = emptySet())
   val favorites by state.repo.store.favorites(profileId).collectAsState(initial = emptySet())
   var details by remember { mutableStateOf<SeriesDetails?>(null) }
   var season by remember { mutableIntStateOf(-1) }
@@ -196,7 +197,7 @@ fun SeriesScreen(state: AppState, series: Series) {
           val pr = progress["ep:${e.id}"]
           EpisodeRow(
               e,
-              watched = pr?.let { it.durationMs > 0 && it.positionMs > it.durationMs * 0.9 } == true,
+              watched = "ep:${e.id}" in watchedSet || pr?.let { it.durationMs > 0 && it.positionMs > it.durationMs * 0.9 } == true,
               fraction = pr?.let { if (it.durationMs > 0) it.positionMs.toFloat() / it.durationMs else null },
               modifier = Modifier.focusRequester(fr).onFocusChanged { if (it.isFocused) focusedIndex = i },
               onClick = { play(i) },

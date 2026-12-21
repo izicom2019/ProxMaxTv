@@ -49,7 +49,8 @@ fun MovieScreen(state: AppState, movie: Movie) {
   val key = "movie:${movie.id}"
   // Film terminé (≥ 95 %) : on propose « Revoir » depuis le début
   val resume = progress[key]?.takeIf { it.durationMs <= 0 || it.positionMs.toFloat() / it.durationMs < 0.95f }
-  val finished = progress[key] != null && resume == null
+  val watchedSet by state.repo.store.watched(profileId).collectAsState(initial = emptySet())
+  val finished = (progress[key] != null && resume == null) || (resume == null && key in watchedSet)
   // Fiche complète (résumé + lien de lecture) demandée au serveur à l'ouverture
   var full by remember(movie.id) { mutableStateOf(movie) }
   var error by remember { mutableStateOf<String?>(null) }

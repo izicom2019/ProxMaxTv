@@ -303,9 +303,10 @@ class ProMaxSource : CatalogSource {
     val full = series.copy(plot = o.strOrNull("description") ?: series.plot, genre = genres.take(2).joinToString(", ").ifBlank { series.genre })
     val seasons = sortedMapOf<Int, List<Episode>>()
     (o["saisons"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.forEachIndexed { si, s ->
-      val sn = s.str("season").filter { it.isDigit() }.toIntOrNull() ?: (si + 1)
+      val sn = parseNum(s.str("season"), SEASON_RX) ?: (si + 1)
       seasons[sn] = (s["episodes"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapIndexed { ei, e ->
-        val en = e.str("episode").filter { it.isDigit() }.toIntOrNull() ?: (ei + 1)
+        // « EP01S02 », « S02E01 », « Episode 1 », « 1 »… (avant : tous les chiffres collés → 0102 = épisode 102)
+        val en = parseNum(e.str("episode"), EPISODE_RX) ?: parseNum(e.strOrNull("name").orEmpty(), EPISODE_RX, plain = false) ?: (ei + 1)
         Episode(
             id = "${series.id}-$sn-$en",
             season = sn,
@@ -314,10 +315,25 @@ class ProMaxSource : CatalogSource {
             url = e.strOrNull("url"),
             plot = e.strOrNull("description"),
         )
-      }.sortedBy { it.number }
+      }.withIndex().sortedWith(compareBy({ it.value.number }, { it.index })).map { it.value }
     }
     return SeriesDetails(full, seasons)
   }
 
   override fun episodeUrl(episode: Episode) = episode.url.orEmpty()
+}
+
+
+private val EPISODE_RX = Regex("""(?i)(?<![a-zà-ÿ])(?:[ÉE]pisode|EP\.?|E)\s*0*(\d{1,4})""")
+private val SEASON_RX = Regex("""(?i)(?<![a-zà-ÿ])(?:Saison|Season|S)\s*0*(\d{1,3})""")
+
+/**
+ * Numéro de saison / d'épisode lu dans un texte du serveur : d'abord le motif (E01, EP01, Épisode 1 / S02, Saison 2),
+ * sinon un nombre seul (« 3 », « 03 »). Jamais tous les chiffres collés ensemble.
+ */
+internal fun parseNum(s: String, rx: Regex, plain: Boolean = true): Int? {
+  if (s.isBlank()) return null
+  rx.find(s)?.let { return it.groupValues[1].toIntOrNull() }
+  if (!plain) return null
+  return Regex("""^\D*(\d{1,4})\D*$""").find(s.trim())?.groupValues?.get(1)?.toIntOrNull()
 }

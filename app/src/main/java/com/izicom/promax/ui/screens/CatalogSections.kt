@@ -40,6 +40,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.foundation.border
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.layout.heightIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
@@ -132,6 +133,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   val current = focused ?: channels.firstOrNull()
   val chListState = androidx.compose.foundation.lazy.rememberLazyListState()
   val firstChannel = remember { androidx.compose.ui.focus.FocusRequester() }
+  val currentChannel = remember { androidx.compose.ui.focus.FocusRequester() }
   // Ouverture d'un bouquet : sélection et aperçu sur sa 1re chaîne
   var openedCat by remember { mutableStateOf(false) }
   fun openCat(id: String?) { cat = id; openedCat = true }
@@ -157,7 +159,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
   Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 92.dp, bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
     // Catégories
     Glass(Modifier.width(250.dp).fillMaxHeight(), padding = 10.dp) {
-      LazyColumn(state = catsListState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      LazyColumn(state = catsListState, verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.focusRestorer()) {
         // Total = chaînes des bouquets visibles (bouquets masqués et contrôle parental exclus)
         if (favIds.isNotEmpty()) item { CatLine("★ Favoris", cat == FAV, favCount) { openCat(FAV) } }
         item { CatLine("Toutes les chaînes", cat == null, totalVisible) { openCat(null) } }
@@ -187,12 +189,16 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
         Text(if (cat == FAV) "★ Favoris" else cats.firstOrNull { it.id == cat }?.name ?: "Toutes les chaînes", style = MaterialTheme.typography.titleLarge, maxLines = 1)
         Text("${channels.size} chaînes", color = Pm.Muted)
       }
-      LazyColumn(state = chListState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      // Retour dans la liste (depuis Favori, les bouquets…) : sur la dernière chaîne sélectionnée,
+      // sinon sur la chaîne en aperçu — plus jamais « au hasard »
+      LazyColumn(state = chListState, verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.focusRestorer(currentChannel)) {
         itemsIndexed(channels, key = { _, c -> c.uid }) { i, c ->
           TvBox(
               // 1er OK = aperçu de la chaîne, 2e OK sur la même chaîne = plein écran
               onClick = { if (current?.uid == c.uid) playChannel(state, c) else focused = c },
-              modifier = Modifier.fillMaxWidth().height(62.dp).then(if (i == 0) Modifier.focusRequester(firstChannel) else Modifier),
+              modifier = Modifier.fillMaxWidth().height(62.dp)
+                  .then(if (i == 0) Modifier.focusRequester(firstChannel) else Modifier)
+                  .then(if (c.uid == current?.uid) Modifier.focusRequester(currentChannel) else Modifier),
               color = if (current?.uid == c.uid) Color(0x1FFFFFFF) else Color.Transparent,
               focusScale = 1.02f,
               onLongClick = { toggleFav(c) }, // appui long sur OK = favori
@@ -344,7 +350,8 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
             // Réseau + lecture des pages hors du fil de l'affichage
             async(kotlinx.coroutines.Dispatchers.IO) {
               try { if (serie) src.seriesPage(tabId, p) else src.moviesPage(tabId, p) }
-              catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { null }
+              catch (c: kotlinx.coroutines.CancellationException) { throw c }
+              catch (e: Exception) { android.util.Log.w("ProMax", "Page $p de $tabId en échec : ${e.message}"); null }
             }
           }.awaitAll()
         }
@@ -402,14 +409,17 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
       last >= 0 && last >= shownSize - 24
     }
   }
-  LaunchedEffect(nearEnd, page, loading, end) {
-    if (!nearEnd || loading || end || failed > 5) return@LaunchedEffect
-    if (failed > 0) kotlinx.coroutines.delay(2_000L * failed)
+  LaunchedEffect(nearEnd, page, loading, end, failed) {
+    if (!nearEnd || loading || end) return@LaunchedEffect
+    // Page en échec : on réessaie sans jamais abandonner (2 s, 4 s… 10 s max entre deux essais)
+    if (failed > 0) kotlinx.coroutines.delay((2_000L * failed).coerceAtMost(10_000L))
     loadMore(2)
   }
   // Filtre actif avec peu de résultats : on charge d'autres pages pour remplir l'écran
-  LaunchedEffect(filter, shownSize, loading, end) {
-    if (!plain && shownSize < 24 && !loading && !end && failed <= 5) loadMore(2)
+  LaunchedEffect(filter, shownSize, loading, end, failed) {
+    if (plain || shownSize >= 24 || loading || end) return@LaunchedEffect
+    if (failed > 0) kotlinx.coroutines.delay((2_000L * failed).coerceAtMost(10_000L))
+    loadMore(2)
   }
 
   // Années présentes dans les titres chargés, pour le menu Année (recalcul toutes les ~10 pages)
@@ -442,7 +452,7 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
       // plus d'à-coup quand une nouvelle rangée apparaît
       cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 260.dp, behind = 260.dp, isNonScrollCachingEnabled = true),
       columns = GridCells.Adaptive(150.dp),
-      contentPadding = PaddingValues(start = BLEED, top = 8.dp, bottom = 40.dp),
+      contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 12.dp, bottom = 40.dp),
       horizontalArrangement = Arrangement.spacedBy(18.dp),
       verticalArrangement = Arrangement.spacedBy(22.dp),
   ) {
