@@ -147,6 +147,17 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
     runCatching { firstChannel.requestFocus() }
   }
   val catsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+  // Retour du plein écran (ou retour dans TV en direct) : la liste se place sur la chaîne regardée et la sélectionne
+  LaunchedEffect(Unit) {
+    val c = focused ?: return@LaunchedEffect
+    val idx = channels.indexOfFirst { it.uid == c.uid }
+    if (idx < 0) return@LaunchedEffect
+    chListState.scrollToItem((idx - 3).coerceAtLeast(0))
+    repeat(6) {
+      kotlinx.coroutines.delay(100)
+      if (runCatching { currentChannel.requestFocus(); true }.getOrDefault(false)) return@LaunchedEffect
+    }
+  }
   var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
   LaunchedEffect(current?.uid) {
     epg = emptyList()

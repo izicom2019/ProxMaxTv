@@ -74,13 +74,22 @@ class AppState(val app: ProMaxApp) {
     liveOwner = owner
     return e
   }
-  /** Libère le lecteur du direct seulement si [owner] en est encore le propriétaire. */
+  /**
+   * Libère le lecteur du direct si [owner] en est encore le propriétaire… 2 s plus tard :
+   * le plein écran peut avoir besoin d'une image avant de le reprendre (réglage du lecteur pas encore lu),
+   * sans ce délai l'aperçu le fermait juste avant et la chaîne se rechargeait.
+   */
   fun releaseLive(owner: Any) {
     if (liveOwner !== owner) return
-    liveEngine?.release()
-    liveEngine = null
-    liveOwner = null
+    liveHandler.postDelayed({
+      if (liveOwner === owner) {
+        liveEngine?.release()
+        liveEngine = null
+        liveOwner = null
+      }
+    }, 2_000)
   }
+  private val liveHandler = android.os.Handler(android.os.Looper.getMainLooper())
   /** Titre « À la une » choisi pour cette session. */
   var heroKey: String? = null
 
