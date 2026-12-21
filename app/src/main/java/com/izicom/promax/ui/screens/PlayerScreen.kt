@@ -275,7 +275,8 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
   LaunchedEffect(finished) {
     if (!finished) return@LaunchedEffect
     saveProgress()
-    delay(3_000)
+    // Retour direct à la fiche, sans message
+    delay(300)
     if (state.current === route) state.back()
   }
   BackHandler(enabled = scrub != null && !panel) { scrub = null }
@@ -372,13 +373,7 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
     if (liveChannel != null && banner && !chList) LiveBanner(state, liveChannel, Modifier.align(Alignment.BottomCenter))
     if (item.isLive && chList) LiveChannelList(state, item.key, onOptions = { chList = false; panel = true }) { chList = false }
 
-    if (finished) {
-      Column(Modifier.align(Alignment.Center).background(Color(0xCC000000), RoundedCornerShape(16.dp)).padding(horizontal = 40.dp, vertical = 24.dp),
-          horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Lecture terminée", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-        Text("Retour à la fiche…", color = Pm.Soft)
-      }
-    } else if (!item.isLive && (overlay || scrub != null) && !panel) {
+    if (!finished && !item.isLive && (overlay || scrub != null) && !panel) {
       VodOverlay(item, position, duration, buffered, scrub, playing)
     }
     if (showNext) {
