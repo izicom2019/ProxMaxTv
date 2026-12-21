@@ -294,7 +294,8 @@ private fun HomeSection(state: AppState) {
   }
   val resumeAny = progress.isNotEmpty()
   val favAny = channels.any { "live:${it.uid}" in favorites }
-  LazyColumn(state = homeList, contentPadding = PaddingValues(start = 52.dp, top = 100.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+  // Marge du bas plus grande : les titres de la dernière rangée ne collent plus au bord de la télé
+  LazyColumn(state = homeList, contentPadding = PaddingValues(start = 52.dp, top = 100.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
     item {
       Column(Modifier.widthIn(max = 620.dp).padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (hero != null) "À LA UNE · SÉRIE" else "À LA UNE · FILM", style = MaterialTheme.typography.labelLarge, color = Pm.RedText)
@@ -362,7 +363,7 @@ private fun HomeSection(state: AppState) {
     }
     if (series.isNotEmpty()) item {
       Column {
-        SectionTitle("Séries")
+        SectionTitle("Nouveautés séries")
         LazyRow(modifier = Modifier.bleed().focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = BLEED, end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(series.take(40).distinctBy { it.id }, key = { "s:" + it.id }) { s ->
             PosterCard(s.title, s.poster, { state.homeLastKey = "s:" + s.id; state.go(Route.SeriesDetail(s)) }, mark("s:" + s.id), subtitle = s.year, progress = state.watched("series:${s.id}"), width = 140.dp, height = 206.dp, badge = if (s.id in state.freshSeries) "Nouvel épisode" else null)

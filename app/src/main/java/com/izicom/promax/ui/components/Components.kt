@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.layout
@@ -71,6 +72,18 @@ fun TvBox(
 ) {
   val source = remember { MutableInteractionSource() }
   val focused by source.collectIsFocusedAsState()
+  // Règle générale « retour sur la sélection » (voir FocusMemory)
+  val depth = com.izicom.promax.ui.FocusMemory.LocalDepth.current
+  val ckey = androidx.compose.runtime.currentCompositeKeyHash
+  val back = remember { androidx.compose.ui.focus.FocusRequester() }
+  val click = { com.izicom.promax.ui.FocusMemory.clicked[depth] = ckey; onClick() }
+  androidx.compose.runtime.LaunchedEffect(Unit) {
+    if (!com.izicom.promax.ui.FocusMemory.shouldRestore(depth, ckey)) return@LaunchedEffect
+    repeat(6) {
+      kotlinx.coroutines.delay(70)
+      if (runCatching { back.requestFocus(); true }.getOrDefault(false)) { com.izicom.promax.ui.FocusMemory.returnDepth = -1; return@LaunchedEffect }
+    }
+  }
   val target = if (focused) focusScale else 1f
   // Box faible : zoom instantané (une animation redessine la carte une vingtaine de fois)
   // Zoom vif (0,12 s, sans effet ressort) ; instantané en mode léger
@@ -87,9 +100,10 @@ fun TvBox(
               .border(3.dp, if (focused) Pm.Red else Color.Transparent, shape)
               // Appui long sur OK (télécommande) ou long toucher : action secondaire (ex. favori)
               .then(
-                  if (onLongClick == null) Modifier.clickable(interactionSource = source, indication = null, onClick = onClick)
-                  else Modifier.combinedClickable(interactionSource = source, indication = null, onClick = onClick, onLongClick = onLongClick)
-              ),
+                  if (onLongClick == null) Modifier.clickable(interactionSource = source, indication = null, onClick = click)
+                  else Modifier.combinedClickable(interactionSource = source, indication = null, onClick = click, onLongClick = onLongClick)
+              )
+              .focusRequester(back),
   ) {
     content(focused)
   }

@@ -114,6 +114,11 @@ class MainActivity : ComponentActivity() {
           // Chaque écran de la pile garde son état (rubrique, onglet, défilement) quand on revient dessus
           val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
           val r0 = state.current
+          // Retour sur la sélection : on note chaque changement de profondeur de la pile
+          val depthNow = state.stack.size
+          var lastDepth by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(depthNow) }
+          if (lastDepth != depthNow) { com.izicom.promax.ui.FocusMemory.onStackSize(lastDepth, depthNow); lastDepth = depthNow }
+          androidx.compose.runtime.CompositionLocalProvider(com.izicom.promax.ui.FocusMemory.LocalDepth provides depthNow) {
           holder.SaveableStateProvider("${state.stack.size}:${r0::class.simpleName}") {
           when (val r = r0) {
             Route.Splash -> SplashScreen(state)
@@ -124,6 +129,7 @@ class MainActivity : ComponentActivity() {
             is Route.MovieDetail -> MovieScreen(state, r.movie)
             is Route.Player -> PlayerScreen(state, r)
             is Route.Trailer -> com.izicom.promax.ui.screens.TrailerScreen(state, r.youtubeIds, r.title, r.year)
+          }
           }
           }
           // Fenêtre de mise à jour par-dessus n'importe quel écran (sauf le lecteur)
