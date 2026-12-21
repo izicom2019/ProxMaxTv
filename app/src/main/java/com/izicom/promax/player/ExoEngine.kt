@@ -34,7 +34,7 @@ import com.izicom.promax.data.remote.Http
  * setEnableDecoderFallback(true). Si tout échoue, l'écran bascule sur VLC.
  */
 @OptIn(UnstableApi::class)
-class ExoEngine(private val context: Context, private val listener: EngineListener) : VideoEngine {
+class ExoEngine(private val context: Context, var listener: EngineListener) : VideoEngine {
 
   override val name = "ExoPlayer"
 
@@ -90,6 +90,8 @@ class ExoEngine(private val context: Context, private val listener: EngineListen
 
   /** Reconnexion automatique : coupure réseau ou flux direct décroché → on relance sans rien afficher. */
   private var url: String? = null
+  /** Flux en cours (permet de reprendre la lecture sans la recharger : aperçu ⇄ plein écran). */
+  val currentUrl: String? get() = url
   private var retries = 0
   private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 

@@ -307,6 +307,7 @@ private fun HomeSection(state: AppState) {
                 fallback = r.key.hashCode(),
                 progress = if (r.durationMs > 0) r.positionMs.toFloat() / r.durationMs else null,
                 onClick = { state.go(Route.Player(Playable(r.key, r.title, r.subtitle, r.url), r.positionMs, r.key, r.poster)) },
+                badge = r.group?.removePrefix("series:")?.takeIf { r.group?.startsWith("series:") == true && it in state.freshSeries }?.let { "Nouvel épisode" },
             )
           }
         }
@@ -337,7 +338,7 @@ private fun HomeSection(state: AppState) {
         SectionTitle("Séries")
         LazyRow(modifier = Modifier.bleed().focusRestorer(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = BLEED, end = 40.dp, top = 6.dp, bottom = 6.dp)) {
           items(series.take(40).distinctBy { it.id }, key = { "s:" + it.id }) { s ->
-            PosterCard(s.title, s.poster, { state.homeLastKey = "s:" + s.id; state.go(Route.SeriesDetail(s)) }, mark("s:" + s.id), subtitle = s.year, progress = state.watched("series:${s.id}"), width = 140.dp, height = 206.dp)
+            PosterCard(s.title, s.poster, { state.homeLastKey = "s:" + s.id; state.go(Route.SeriesDetail(s)) }, mark("s:" + s.id), subtitle = s.year, progress = state.watched("series:${s.id}"), width = 140.dp, height = 206.dp, badge = if (s.id in state.freshSeries) "Nouvel épisode" else null)
           }
         }
       }
@@ -373,7 +374,7 @@ private fun MyListSection(state: AppState) {
     }
     if (missing > 0) Text("$missing titre(s) ajouté(s) avant la mise à jour : rouvrez leur fiche et remettez-les dans Ma liste.", color = Pm.Muted)
     LazyRow(modifier = Modifier.bleed().focusRestorer(), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(start = BLEED, top = 8.dp, bottom = 8.dp)) {
-      items(favSeries, key = { "s:" + it.id }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = "Série", progress = state.watched("series:${s.id}"), width = 140.dp, height = 206.dp) }
+      items(favSeries, key = { "s:" + it.id }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = "Série", progress = state.watched("series:${s.id}"), width = 140.dp, height = 206.dp, badge = if (s.id in state.freshSeries) "Nouvel épisode" else null) }
       items(favMovies, key = { "m:" + it.id }) { m -> PosterCard(m.title, m.poster, { state.go(Route.MovieDetail(m)) }, subtitle = "Film", progress = state.watched("movie:${m.id}"), width = 140.dp, height = 206.dp) }
     }
   }

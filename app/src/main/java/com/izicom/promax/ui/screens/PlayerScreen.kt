@@ -195,16 +195,20 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
           }
         }
       }
-      val e = remember { if (vlc) VlcEngine(context, listener) else ExoEngine(context, listener) }
+      // Direct sur ExoPlayer : on reprend le lecteur de l'aperçu (ou du zapping précédent) sans recharger
+      val liveOwner = remember { Any() }
+      val shared = !vlc && item.isLive
+      val e = remember { if (vlc) VlcEngine(context, listener) else if (shared) state.claimLive(liveOwner, listener) else ExoEngine(context, listener) }
       DisposableEffect(e) {
         engine = e
-        e.play(item.url, position)
+        val sameStream = shared && (e as ExoEngine).currentUrl == item.url
+        if (sameStream) { if (!e.isPlaying) e.resume(); buffering = false } else e.play(item.url, position)
         onDispose {
           if (engine === e) {
             saveProgress()
             engine = null
           }
-          e.release()
+          if (shared) state.releaseLive(liveOwner) else e.release()
         }
       }
       LaunchedEffect(aspect, e) { e.setAspect(aspect) }

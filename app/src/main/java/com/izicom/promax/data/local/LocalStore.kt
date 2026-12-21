@@ -39,6 +39,7 @@ class LocalStore(private val context: Context) {
     fun progress(profile: String) = stringPreferencesKey("progress_$profile")
     fun favorites(profile: String) = stringPreferencesKey("fav_$profile")
     fun watched(profile: String) = stringPreferencesKey("watched_$profile")
+    fun followed(profile: String) = stringPreferencesKey("followed_$profile")
   }
 
   private fun <T> read(p: Preferences, key: Preferences.Key<String>, ser: KSerializer<T>, def: T): T =
@@ -83,6 +84,34 @@ class LocalStore(private val context: Context) {
         if (pr.durationMs > 0 && pr.positionMs > pr.durationMs * 0.95) markWatched(profile, pr.key)
       }
 
+  // --- Séries suivies : badge « Nouvel épisode » ---
+  private val followedMap = MapSerializer(String.serializer(), com.izicom.promax.data.model.Followed.serializer())
+  fun followed(profile: String): Flow<Map<String, com.izicom.promax.data.model.Followed>> =
+      context.store.data.map { read(it, K.followed(profile), followedMap, emptyMap()) }
+  /** Suit une série (lecture d'un épisode, ajout à Ma liste). [count] = épisodes connus maintenant (-1 : inconnu). */
+  suspend fun follow(profile: String, s: com.izicom.promax.data.model.Series, count: Int) =
+      update(K.followed(profile), followedMap, emptyMap()) { m ->
+        val old = m[s.id]
+        m + (s.id to com.izicom.promax.data.model.Followed(s, if (count >= 0) count else old?.count ?: -1, false))
+      }
+  /** Fiche de la série ouverte : la nouveauté est vue (badge retiré), nombre d'épisodes mis à jour. */
+  suspend fun seenSeries(profile: String, id: String, count: Int) =
+      update(K.followed(profile), followedMap, emptyMap()) { m ->
+        val f = m[id] ?: return@update m
+        m + (id to f.copy(count = count, fresh = false))
+      }
+
+  /** Résultat d'une vérification : plus d'épisodes que connu → nouveauté. */
+  suspend fun checkedCount(profile: String, id: String, count: Int) =
+      update(K.followed(profile), followedMap, emptyMap()) { m ->
+        val f = m[id] ?: return@update m
+        when {
+          f.count < 0 -> m + (id to f.copy(count = count))            // première fois : on mémorise seulement
+          count > f.count -> m + (id to f.copy(count = count, fresh = true))
+          else -> m
+        }
+      }
+
   /** Titres vus jusqu'au bout (clés « movie:… », « ep:… »), par profil, sans limite. */
   fun watched(profile: String): Flow<Set<String>> =
       context.store.data.map { read(it, K.watched(profile), favSet, emptySet()) }
@@ -117,6 +146,7 @@ class LocalStore(private val context: Context) {
     val adding = key !in read(context.store.data.first(), K.favorites(profile), favSet, emptySet())
     toggleFavorite(profile, key)
     update(metaKey(profile), metaMap, emptyMap()) { if (adding) it + (key to Http.json.encodeToString(com.izicom.promax.data.model.Series.serializer(), x)) else it - key }
+    if (adding) follow(profile, x, -1) // Ma liste = série suivie (badge « Nouvel épisode »)
   }
 
   // --- Réglages lecteur ---

@@ -81,6 +81,9 @@ fun SeriesScreen(state: AppState, series: Series) {
   LaunchedEffect(series.id) {
     val d = state.repo.source?.seriesDetails(series) ?: return@LaunchedEffect
     details = d
+    // Série suivie : la nouveauté est vue, on retient le nombre d'épisodes actuel
+    val total = d.seasons.values.sumOf { it.size }
+    if (total > 0) launch { state.repo.store.seenSeries(profileId, series.id, total) }
     // Saison de départ : celle du dernier épisode regardé, sinon la première
     val lastSeen = progress.values.filter { it.key.startsWith("ep:") }
         .mapNotNull { pr -> d.seasons.entries.firstOrNull { (_, eps) -> eps.any { "ep:${it.id}" == pr.key } }?.key }
@@ -103,6 +106,8 @@ fun SeriesScreen(state: AppState, series: Series) {
 
   fun play(index: Int) {
     val src = state.repo.source ?: return
+    // Série commencée = série suivie (badge « Nouvel épisode » à la prochaine nouveauté)
+    scope.launch { state.repo.store.follow(profileId, series, details?.seasons?.values?.sumOf { it.size } ?: -1) }
     val list = episodes.map { e ->
       Playable("ep:${e.id}", series.title, "S${e.season} · É${e.number} · ${e.title}", src.episodeUrl(e), group = "series:${series.id}")
     }

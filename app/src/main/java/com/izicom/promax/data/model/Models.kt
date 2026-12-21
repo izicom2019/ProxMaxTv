@@ -65,6 +65,10 @@ data class Series(
     val variant: String? = null,
 )
 
+/** Série suivie (commencée ou dans Ma liste) : nombre d'épisodes connu et nouveauté à signaler. */
+@Serializable
+data class Followed(val series: Series, val count: Int = -1, val fresh: Boolean = false)
+
 @Serializable
 data class Episode(
     val id: String,

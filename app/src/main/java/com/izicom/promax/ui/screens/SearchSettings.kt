@@ -154,7 +154,7 @@ fun SearchSection(state: AppState) {
     if (series.isNotEmpty()) item {
       Column {
         SectionTitle("Séries")
-        LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) { items(series, key = { "s:" + it.id + it.categoryId }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year, progress = state.watched("series:${s.id}")) } }
+        LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) { items(series, key = { "s:" + it.id + it.categoryId }) { s -> PosterCard(s.title, s.poster, { state.go(Route.SeriesDetail(s)) }, subtitle = s.year, progress = state.watched("series:${s.id}"), badge = if (s.id in state.freshSeries) "Nouvel épisode" else null) } }
       }
     }
     if (channels.isNotEmpty()) item {

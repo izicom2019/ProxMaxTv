@@ -58,6 +58,29 @@ class AppState(val app: ProMaxApp) {
 
   /** Accueil : dernière carte ouverte (même principe). Vrai après la 1re mise au point du menu. */
   var homeLastKey: String? = null
+  /** Ids des séries suivies qui ont un nouvel épisode (badge rouge sur l'affiche). */
+  var freshSeries by mutableStateOf<Set<String>>(emptySet())
+
+  /**
+   * Lecteur du direct partagé entre l'aperçu (TV en direct) et le plein écran :
+   * on passe de l'un à l'autre sans couper ni recharger la chaîne.
+   * Le dernier écran qui le prend en devient propriétaire ; seul le propriétaire le libère.
+   */
+  var liveEngine: com.izicom.promax.player.ExoEngine? = null
+  var liveOwner: Any? = null
+  fun claimLive(owner: Any, listener: com.izicom.promax.player.EngineListener): com.izicom.promax.player.ExoEngine {
+    val e = liveEngine ?: com.izicom.promax.player.ExoEngine(app, listener).also { liveEngine = it }
+    e.listener = listener
+    liveOwner = owner
+    return e
+  }
+  /** Libère le lecteur du direct seulement si [owner] en est encore le propriétaire. */
+  fun releaseLive(owner: Any) {
+    if (liveOwner !== owner) return
+    liveEngine?.release()
+    liveEngine = null
+    liveOwner = null
+  }
   /** Titre « À la une » choisi pour cette session. */
   var heroKey: String? = null
 

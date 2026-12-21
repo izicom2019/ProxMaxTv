@@ -222,10 +222,15 @@ fun LandscapeCard(
     progress: Float? = null,
     width: Dp = 250.dp,
     modifier: Modifier = Modifier,
+    badge: String? = null,
 ) {
   Column(modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     TvBox(onClick = onClick, modifier = Modifier.width(width).height(width * 0.56f), shape = RoundedCornerShape(12.dp), color = Pm.Surface) {
       AsyncImage(if (image.isNullOrBlank()) BACKDROPS[fallback.mod(BACKDROPS.size)] else image, title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+      if (badge != null) {
+        Text(badge, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1,
+            modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Pm.Red, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+      }
       if (progress != null) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x99000000))) {
           Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(Pm.Red))

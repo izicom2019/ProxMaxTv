@@ -222,7 +222,7 @@ fun LiveSection(state: AppState, onGuide: () -> Unit) {
       Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Color(0xFF000000))) {
         if (!current?.logo.isNullOrBlank()) AsyncImage(current?.logo, null, Modifier.align(Alignment.Center).size(160.dp, 110.dp), contentScale = ContentScale.Fit)
         // Aperçu vidéo de la chaîne sélectionnée
-        LivePreview(current?.let { state.repo.source?.liveUrl(it) }, Modifier.fillMaxSize(), onStart = { state.audio.pause() })
+        LivePreview(state, current?.let { state.repo.source?.liveUrl(it) }, Modifier.fillMaxSize(), onStart = { state.audio.pause() })
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { Tag("EN DIRECT", filled = true) }
       }
       Glass(Modifier.fillMaxWidth().weight(1f), padding = 18.dp) {
@@ -462,7 +462,7 @@ private fun PagedGrid(state: AppState, tabId: String?, title: String, serie: Boo
       val m = (if (k == cache.lastKey) Modifier.focusRequester(restore) else Modifier)
           .onFocusChanged { if (it.hasFocus) focusedItem.value = o }
       when (val it = o) {
-        is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.SeriesDetail(it)) }, m, subtitle = it.year, progress = state.watched("series:${it.id}"), width = 140.dp, height = 200.dp, showText = false)
+        is com.izicom.promax.data.model.Series -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.SeriesDetail(it)) }, m, subtitle = it.year, progress = state.watched("series:${it.id}"), width = 140.dp, height = 200.dp, showText = false, badge = if (it.id in state.freshSeries) "Nouvel épisode" else null)
         is com.izicom.promax.data.model.Movie -> PosterCard(it.title, it.poster, { cache.lastKey = k; state.go(Route.MovieDetail(it)) }, m, subtitle = it.year, progress = state.watched("movie:${it.id}"), width = 140.dp, height = 200.dp, showText = false)
       }
     }

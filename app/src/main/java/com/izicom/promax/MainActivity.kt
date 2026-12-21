@@ -1,5 +1,7 @@
 package com.izicom.promax
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.os.Bundle
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,29 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(state.profile?.id) {
           val id = state.profile?.id ?: return@LaunchedEffect
           state.repo.store.favorites(id).collect { state.favorites = it }
+        }
+        LaunchedEffect(state.profile?.id) {
+          val id = state.profile?.id ?: return@LaunchedEffect
+          state.repo.store.followed(id).collect { m -> state.freshSeries = m.values.filter { it.fresh }.map { it.series.id }.toSet() }
+        }
+        // Séries suivies : nombre d'épisodes vérifié en fond (2 à la fois), une fois par lancement
+        LaunchedEffect(state.profile?.id) {
+          val id = state.profile?.id ?: return@LaunchedEffect
+          kotlinx.coroutines.delay(8_000) // après le démarrage, pour ne pas le ralentir
+          val src = state.repo.source ?: return@LaunchedEffect
+          val list = state.repo.store.followed(id).first().values.take(40)
+          val gate = kotlinx.coroutines.sync.Semaphore(2)
+          kotlinx.coroutines.coroutineScope {
+            list.forEach { f ->
+              launch(kotlinx.coroutines.Dispatchers.IO) {
+                gate.acquire()
+                try {
+                  val n = runCatching { src.seriesDetails(f.series).seasons.values.sumOf { it.size } }.getOrDefault(0)
+                  if (n > 0) state.repo.store.checkedCount(id, f.series.id, n)
+                } finally { gate.release() }
+              }
+            }
+          }
         }
         val audioOn = state.audio.queue.isNotEmpty()
         val video = state.current is Route.Player || state.current is Route.Trailer

@@ -34,60 +34,37 @@ import kotlinx.coroutines.delay
 
 /**
  * Petit écran d'aperçu de la TV en direct : joue la chaîne sélectionnée.
- * Attend 600 ms avant de lancer le flux, pour ne pas ouvrir un flux par chaîne
- * quand on fait défiler la liste à la télécommande.
+ * Attend 600 ms avant de lancer le flux, pour ne pas ouvrir un flux par chaîne.
+ * Le lecteur est partagé avec le plein écran (AppState.liveEngine) : passer en plein écran
+ * ou en revenir ne recharge pas la chaîne.
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun LivePreview(url: String?, modifier: Modifier = Modifier, onStart: () -> Unit = {}) {
-  val context = LocalContext.current
-  val player = remember {
-    ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
-        .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(Http.client)))
-        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(2_000, 15_000, 800, 1_500).build())
-        .build()
-        .apply { volume = 0.6f }
-  }
+fun LivePreview(state: com.izicom.promax.ui.AppState, url: String?, modifier: Modifier = Modifier, onStart: () -> Unit = {}) {
   var status by remember { mutableStateOf<String?>(null) }
-  DisposableEffect(Unit) {
-    val l = object : Player.Listener {
-      override fun onPlaybackStateChanged(state: Int) {
-        if (state == Player.STATE_BUFFERING) status = "Chargement…"
-        if (state == Player.STATE_READY) status = null
-      }
-      override fun onPlayerError(error: PlaybackException) { status = "Aperçu indisponible" }
-      // L'image est là : plus de « Chargement… »
-      override fun onRenderedFirstFrame() { status = null }
-      override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) status = null }
+  val owner = remember { Any() }
+  val listener = remember {
+    object : com.izicom.promax.player.EngineListener {
+      override fun onBuffering(buffering: Boolean) { if (buffering) status = "Chargement…" }
+      override fun onPlaying(playing: Boolean) { if (playing) status = null }
+      override fun onError(message: String, decoderProblem: Boolean) { status = "Aperçu indisponible" }
     }
-    player.addListener(l)
-    onDispose { player.removeListener(l); player.release() }
   }
+  val engine = remember { state.claimLive(owner, listener) }
+  DisposableEffect(Unit) { onDispose { state.releaseLive(owner) } }
   LaunchedEffect(url) {
-    player.stop()
-    player.clearMediaItems()
-    if (url.isNullOrBlank()) return@LaunchedEffect
+    if (url.isNullOrBlank()) { engine.pause(); return@LaunchedEffect }
+    // Même chaîne qu'en plein écran : elle continue, rien à recharger
+    if (engine.currentUrl == url) { if (!engine.isPlaying) engine.resume(); status = null; return@LaunchedEffect }
+    engine.pause()
     status = "Chargement…"
     delay(600)
-    player.setMediaItem(MediaItem.fromUri(url))
-    player.prepare()
-    player.playWhenReady = true
+    engine.play(url, 0)
     onStart() // ex. mettre la musique en pause
   }
   Box(modifier) {
     AndroidView(
-        factory = { ctx ->
-          PlayerView(ctx).apply {
-            useController = false
-            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            isFocusable = false
-            isFocusableInTouchMode = false
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            this.player = player
-          }
-        },
+        factory = { engine.createView().apply { isFocusable = false; isFocusableInTouchMode = false } },
         modifier = Modifier.fillMaxSize(),
     )
     status?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Pm.Soft, modifier = Modifier.align(Alignment.Center)) }

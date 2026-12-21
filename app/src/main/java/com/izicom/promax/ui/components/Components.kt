@@ -146,6 +146,8 @@ fun PosterCard(
     height: Dp = 222.dp,
     /** false = affiche seule (grilles Films/Séries) : le titre de la sélection est affiché une fois en haut. */
     showText: Boolean = true,
+    /** Étiquette rouge en haut de l'affiche (ex. « Nouvel épisode »). */
+    badge: String? = null,
 ) {
   // Accessibilité : une seule description par affiche (au lieu d'un élément par texte / image)
   Column(modifier.width(width).clearAndSetSemantics { contentDescription = title }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -165,6 +167,10 @@ fun PosterCard(
               onError = { if (attempt < 3) scope.launch { delay(1500L * (attempt + 1)); attempt++ } },
           )
         }
+      }
+      if (badge != null) {
+        Text(badge, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1,
+            modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Pm.Red, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
       }
       if (progress != null) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x99000000))) {
