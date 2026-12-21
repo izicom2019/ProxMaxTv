@@ -83,8 +83,12 @@ fun AudioSection(state: AppState, quran: Boolean) {
     AudioKind.PLAYLIST -> "Playlists"
   }
   var kind by rememberSaveable(quran) { mutableStateOf(kinds.first()) }
-  // Musique : onglet Radios (direct) à côté des albums de l'éditeur
-  var radios by rememberSaveable(quran) { mutableStateOf(false) }
+  // Audio : page d'entrée avec deux cartes « Musique » et « Radio » (même présentation ensuite)
+  val playingRadio = state.audio.queue.isNotEmpty() && !state.audio.quran && state.audio.origin?.id?.startsWith("radio:") == true
+  var mode by rememberSaveable(quran) {
+    mutableStateOf<String?>(when { quran -> "MUSIC"; state.audio.queue.isNotEmpty() && !state.audio.quran -> if (playingRadio) "RADIO" else "MUSIC"; else -> null })
+  }
+  val radios = mode == "RADIO"
   var items by remember(quran, kind) { mutableStateOf<List<AudioItem>?>(null) }
   var artist by remember(quran) { mutableStateOf<AudioItem?>(null) }
   var artistAlbums by remember(quran, artist) { mutableStateOf<List<AudioItem>?>(null) }
@@ -99,7 +103,13 @@ fun AudioSection(state: AppState, quran: Boolean) {
     val a = artist ?: return@LaunchedEffect
     artistAlbums = runCatching { AudioSource.artistAlbums(quran, a.id) }.getOrDefault(emptyList())
   }
-  BackHandler(enabled = opened != null || artist != null) { if (opened != null) opened = null else artist = null }
+  BackHandler(enabled = opened != null || artist != null || (!quran && mode != null)) {
+    when {
+      opened != null -> opened = null
+      artist != null -> artist = null
+      else -> mode = null // retour aux deux cartes Musique / Radio
+    }
+  }
 
   // Appui sur le mini-lecteur : rouvre l'album en cours
   LaunchedEffect(state.audioRequest, quran) {
@@ -120,21 +130,22 @@ fun AudioSection(state: AppState, quran: Boolean) {
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(
-          listOfNotNull(if (quran) "Coran" else "Musique", artist?.name, opened?.name).joinToString("  ›  "),
+          listOfNotNull(if (quran) "Coran" else "Audio", if (quran) null else when (mode) { "MUSIC" -> "Musique"; "RADIO" -> "Radio"; else -> null }, artist?.name, opened?.name).joinToString("  ›  "),
           style = MaterialTheme.typography.headlineMedium, maxLines = 1,
       )
-      if (artist == null && opened == null) {
+      if (artist == null && opened == null && mode == "MUSIC") {
         LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 6.dp, bottom = 6.dp)) {
-          items(kinds) { k -> Chip(label(k), k == kind && !radios, { kind = k; radios = false }) }
-          if (!quran) item { Chip("Radios", radios, { radios = true }) }
+          items(kinds) { k -> Chip(label(k), k == kind, { kind = k }) }
         }
       }
     }
     val o = opened
     when {
       o != null && isCurrent -> LargePlayer(audio, o, onEq = { eqOpen = true }, onStop = { audio.stop(); opened = null })
+      !quran && mode == null -> AudioHome(onMusic = { mode = "MUSIC" }, onRadio = { mode = "RADIO" })
+      o != null && o.id.startsWith("radio:") -> RadioPane(state) { opened = it }
       o != null -> Tracks(audio, quran, o)
-      radios && !quran && artist == null -> RadioPane(state)
+      radios && artist == null -> RadioPane(state) { opened = it }
       artist != null -> Grid(artistAlbums, round = false) { opened = it }
       else -> Grid(items, round = kind == AudioKind.ARTIST) { if (it.kind == AudioKind.ARTIST) artist = it else opened = it }
     }
@@ -144,7 +155,7 @@ fun AudioSection(state: AppState, quran: Boolean) {
 
 /** Grille d'albums (carrés) ou de récitateurs / artistes (cercles). */
 @Composable
-private fun Grid(list: List<AudioItem>?, round: Boolean, onOpen: (AudioItem) -> Unit) {
+private fun Grid(list: List<AudioItem>?, round: Boolean, fit: Boolean = false, playingId: String? = null, onOpen: (AudioItem) -> Unit) {
   when {
     list == null -> Text("Chargement…", color = Pm.Soft)
     list.isEmpty() -> Empty()
@@ -162,7 +173,10 @@ private fun Grid(list: List<AudioItem>?, round: Boolean, onOpen: (AudioItem) -> 
               shape = if (round) CircleShape else RoundedCornerShape(14.dp),
               color = Pm.Surface,
           ) {
-            if (!a.art.isNullOrBlank()) AsyncImage(a.art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (!a.art.isNullOrBlank()) AsyncImage(a.art, null, if (fit) Modifier.fillMaxSize().padding(16.dp) else Modifier.fillMaxSize(), contentScale = if (fit) ContentScale.Fit else ContentScale.Crop)
+            else if (fit) Text(a.name.take(12), style = MaterialTheme.typography.titleSmall, modifier = Modifier.align(Alignment.Center))
+            if (a.id == playingId) Text("● En direct", style = MaterialTheme.typography.labelSmall, color = Color.White,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Pm.Red, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
           }
           val align = if (round) TextAlign.Center else TextAlign.Start
           Text(a.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = align, modifier = Modifier.width(160.dp))
@@ -246,7 +260,7 @@ private fun LargePlayer(audio: AudioPlayer, item: AudioItem, onEq: () -> Unit, o
         Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
           Box(Modifier.fillMaxWidth(if (d > 0) (audio.positionMs.toFloat() / d).coerceIn(0f, 1f) else 0f).height(5.dp).background(Pm.Red))
         }
-        Text(if (d > 0) mmss(d) else "--:--", style = MaterialTheme.typography.labelMedium, color = Pm.Soft)
+        Text(if (d > 0) mmss(d) else "En direct", style = MaterialTheme.typography.labelMedium, color = if (d > 0) Pm.Soft else Pm.RedText)
       }
       Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Round(PmIcons.Prev, "Précédent", { audio.previous() })
@@ -369,55 +383,79 @@ private fun mmss(ms: Long): String {
 private val RADIO_COUNTRIES = listOf("FR" to "France", "TN" to "Tunisie", "MA" to "Maroc", "DZ" to "Algérie", "BE" to "Belgique", "CA" to "Canada", null to "Monde")
 private val RADIO_GENRES = listOf(null to "Tout", "pop" to "Hits", "hip hop" to "Rap", "rnb" to "RnB", "rai" to "Raï", "arabic" to "Oriental", "jazz" to "Jazz", "classical" to "Classique", "rock" to "Rock", "electronic" to "Électro", "news" to "Infos")
 
-/** Onglet Radios : pays + genre, grille des stations les plus écoutées ; OK = écouter (⏮ ⏭ = station précédente / suivante). */
+/** Page d'entrée d'Audio : deux grandes cartes. */
 @Composable
-private fun RadioPane(state: AppState) {
+private fun AudioHome(onMusic: () -> Unit, onRadio: () -> Unit) {
+  val first = remember { androidx.compose.ui.focus.FocusRequester() }
+  LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { first.requestFocus() } }
+  Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+    listOf(
+        Triple("Musique", "Albums, artistes et playlists", onMusic),
+        Triple("Radio", "Radios en direct : France, Maghreb, monde", onRadio),
+    ).forEachIndexed { i, (t, sub, go) ->
+      TvBox(onClick = go, modifier = Modifier.size(420.dp, 240.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier),
+          shape = RoundedCornerShape(22.dp), color = if (i == 0) Color(0xFF2A1418) else Color(0xFF14202A)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(if (i == 0) "♪" else "((•))", style = MaterialTheme.typography.displaySmall, color = Pm.RedText)
+          Text(t, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+          Text(sub, color = Pm.Soft)
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Radio : même présentation que Musique — onglets (genres) + bouton Pays, grille de cartes carrées,
+ * et la même page de lecture (⏮ ⏭ = station précédente / suivante).
+ */
+@Composable
+private fun RadioPane(state: AppState, onOpen: (AudioItem) -> Unit) {
   val audio = state.audio
   var country by rememberSaveable { mutableStateOf<String?>("FR") }
   var genre by rememberSaveable { mutableStateOf<String?>(null) }
+  var pickCountry by remember { mutableStateOf(false) }
   var list by remember(country, genre) { mutableStateOf<List<com.izicom.promax.data.remote.Station>?>(null) }
   var error by remember(country, genre) { mutableStateOf<String?>(null) }
   LaunchedEffect(country, genre) {
     runCatching { com.izicom.promax.data.remote.RadioSource.stations(country, genre) }
-        .onSuccess { list = it }.onFailure { error = "Radios indisponibles pour le moment (${it.message})" ; list = emptyList() }
+        .onSuccess { list = it }.onFailure { error = "Radios indisponibles pour le moment (${it.message})"; list = emptyList() }
   }
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 4.dp, bottom = 4.dp)) {
-      items(RADIO_COUNTRIES) { (c, l) -> Chip(l, c == country, { country = c }) }
-    }
-    LazyRow(modifier = Modifier.bleed(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 4.dp, bottom = 4.dp)) {
+      item { Chip("Pays : " + (RADIO_COUNTRIES.firstOrNull { it.first == country }?.second ?: "Monde") + " ▾", true, { pickCountry = true }) }
       items(RADIO_GENRES) { (g, l) -> Chip(l, g == genre, { genre = g }) }
     }
     val l = list
     when {
-      l == null -> Text("Chargement des radios…", color = Pm.Soft)
+      l == null -> Text("Chargement…", color = Pm.Soft)
       l.isEmpty() -> Text(error ?: "Aucune radio pour ce choix.", color = Pm.Soft)
       else -> {
+        val origin = AudioItem("radio:$country:$genre", "Radio", RADIO_GENRES.firstOrNull { it.first == genre }?.second, null, AudioKind.PLAYLIST)
         val tracks = remember(l) { l.map { AudioTrack(it.id, it.name, it.tags.ifBlank { "Radio en direct" }, it.url, it.logo) } }
-        val origin = remember(country, genre) {
-          AudioItem("radio:$country:$genre", "Radios", RADIO_GENRES.firstOrNull { it.first == genre }?.second, null, AudioKind.PLAYLIST)
+        val items = remember(l) { l.map { AudioItem(it.id, it.name, it.tags.ifBlank { "Radio en direct" }, it.logo, AudioKind.ALBUM) } }
+        Grid(items, round = false, fit = true, playingId = audio.current?.id?.takeIf { audio.queue.isNotEmpty() }) { a ->
+          val i = l.indexOfFirst { it.id == a.id }.coerceAtLeast(0)
+          audio.play(tracks, i, "Radio", origin, false)
+          onOpen(origin)
         }
-        LazyVerticalGrid(modifier = Modifier.bleed(),
-            columns = GridCells.Adaptive(150.dp),
-            contentPadding = PaddingValues(start = BLEED, end = 24.dp, top = 8.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-          items(l.size, key = { l[it].id }) { i ->
-            val s = l[i]
-            val now = audio.current?.id == s.id && audio.queue.isNotEmpty()
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              TvBox(onClick = { audio.play(tracks, i, "Radios", origin, false) }, modifier = Modifier.size(140.dp), shape = RoundedCornerShape(14.dp), color = Color(0xFF1C1C22)) {
-                if (s.logo != null) AsyncImage(s.logo, null, Modifier.fillMaxSize().padding(14.dp), contentScale = ContentScale.Fit)
-                else Text(s.name.take(10), style = MaterialTheme.typography.titleSmall, modifier = Modifier.align(Alignment.Center))
-                if (now) Text("● En direct", style = MaterialTheme.typography.labelSmall, color = Color.White,
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Pm.Red, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
-              }
-              Text(s.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.width(140.dp))
-              Text(s.tags.ifBlank { "Radio en direct" }, style = MaterialTheme.typography.labelMedium, color = Pm.Muted, maxLines = 1, modifier = Modifier.width(140.dp))
+      }
+    }
+  }
+  if (pickCountry) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = { pickCountry = false }) {
+      Column(Modifier.background(Color(0xF01A1A20), RoundedCornerShape(18.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Choisir le pays", style = MaterialTheme.typography.titleLarge)
+        val first = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(60); runCatching { first.requestFocus() } }
+        RADIO_COUNTRIES.chunked(4).forEach { row ->
+          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { (c, n) ->
+              Chip(n, c == country, { country = c; pickCountry = false }, modifier = if (c == country) Modifier.focusRequester(first) else Modifier)
             }
           }
         }
+        Text("OK pour choisir · Retour pour fermer", style = MaterialTheme.typography.labelMedium, color = Pm.Muted)
       }
     }
   }

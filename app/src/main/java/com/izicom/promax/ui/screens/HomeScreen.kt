@@ -191,7 +191,17 @@ fun HomeScreen(state: AppState) {
         label = { it.label },
         current = if (section == Section.GUIDE) Section.LIVE else section,
         onSelect = { if (it == Section.YOUTUBE) openYoutube(ctx, state) else setSection(it) },
-        onSearch = { setSection(Section.SEARCH) },
+        onSearch = {
+          // La loupe cherche dans la rubrique en cours (Accueil = partout)
+          state.searchScope = when (section) {
+            Section.MOVIES -> state.vodTab[false]?.let { (id, n) -> Triple("MOVIES", id, "Films · $n") }
+            Section.SERIES -> state.vodTab[true]?.let { (id, n) -> Triple("SERIES", id, "Séries · $n") }
+            Section.LIVE, Section.GUIDE -> Triple("LIVE", null, "TV en direct")
+            Section.SEARCH -> state.searchScope
+            else -> null
+          }
+          setSection(Section.SEARCH)
+        },
         onSettings = { openSettings() },
         avatar = state.profile?.avatar ?: 0,
         currentFocus = navFocus,

@@ -311,6 +311,8 @@ private fun VodGrid(state: AppState, title: String, cats: List<Category>, serie:
   val tabs = visible.filter { splitLang(it).first == lang }
   var tab by rememberSaveable(title, lang) { mutableStateOf(tabs.firstOrNull()?.id) }
   val tabId = tab?.takeIf { id -> tabs.any { it.id == id } } ?: tabs.firstOrNull()?.id
+  // Retenu pour la loupe : elle cherchera dans cet onglet
+  tabId?.let { id -> state.vodTab[serie] = id to (tabs.firstOrNull { it.id == id }?.let { c -> splitLang(c).let { (l, n) -> listOf(n, l).filter { it.isNotBlank() }.joinToString(" · ") } } ?: "") }
 
   // Fond uni derrière la grille (pas d'image plein écran à redessiner à chaque défilement)
   Box(Modifier.fillMaxSize().background(Pm.Bg))

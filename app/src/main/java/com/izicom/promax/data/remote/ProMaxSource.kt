@@ -235,7 +235,7 @@ class ProMaxSource : CatalogSource {
    * Recherche serveur (paramètre « keyword », comme l'app d'origine) dans toutes les catégories
    * de films et de séries, en parallèle (6 requêtes à la fois).
    */
-  override fun searchStream(keyword: String): kotlinx.coroutines.flow.Flow<Pair<List<Movie>, List<Series>>> = kotlinx.coroutines.flow.channelFlow {
+  override fun searchStream(keyword: String, movieTabs: Set<String>?, seriesTabs: Set<String>?): kotlinx.coroutines.flow.Flow<Pair<List<Movie>, List<Series>>> = kotlinx.coroutines.flow.channelFlow {
     val kw = java.net.URLEncoder.encode(keyword, "UTF-8")
     suspend fun fetch(route: String): List<JsonObject> {
       // Réponse lente abandonnée au bout de 6 s (n'empêche pas les autres catégories d'arriver)
@@ -246,7 +246,7 @@ class ProMaxSource : CatalogSource {
       return arr.orEmpty().mapNotNull { it as? JsonObject }
     }
     // Chaque catégorie envoie ses résultats dès qu'elle répond (affichage progressif)
-    tabsOf(false).forEach { t ->
+    tabsOf(false).filter { movieTabs == null || it.route in movieTabs }.forEach { t ->
       launch {
         val list = runCatching { fetch(t.route) }.getOrDefault(emptyList())
         val m = list.filterNot { it.containsKey("id_serie") }.map { o ->
@@ -256,7 +256,7 @@ class ProMaxSource : CatalogSource {
         if (m.isNotEmpty()) send(m to emptyList())
       }
     }
-    tabsOf(true).forEach { t ->
+    tabsOf(true).filter { seriesTabs == null || it.route in seriesTabs }.forEach { t ->
       launch {
         val list = runCatching { fetch(t.route) }.getOrDefault(emptyList())
         val se = list.map { o ->

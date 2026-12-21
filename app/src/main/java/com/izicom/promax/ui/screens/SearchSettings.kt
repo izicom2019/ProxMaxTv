@@ -70,6 +70,13 @@ fun SearchSection(state: AppState) {
   val adult = remember(cat) {
     (cat.liveCategories + cat.movieCategories + cat.seriesCategories).filter { state.repo.isAdult(it.name) }.map { it.id }.toSet()
   }
+  // Recherche ciblée sur la rubrique d'où l'on vient ; « Chercher partout » l'élargit
+  var everywhere by remember { mutableStateOf(false) }
+  val scope = if (everywhere) null else state.searchScope
+  val wantMovies = scope == null || scope.first == "MOVIES"
+  val wantSeries = scope == null || scope.first == "SERIES"
+  val wantLive = scope == null || scope.first == "LIVE"
+  val tabFilter = scope?.second
   val q = norm(query)
   val ok = q.length >= 2
   // Films et séries : ce qui est déjà chargé s'affiche tout de suite, puis les réponses du serveur
@@ -90,29 +97,33 @@ fun SearchSection(state: AppState) {
     val keys = foundSeries.map { sKey(it) }.toHashSet(); val same = foundSeries.map { sSame(it) }.toHashSet()
     l.filterNot { kids && it.categoryId in adult }.forEach { if (keys.add(sKey(it)) && same.add(sSame(it))) foundSeries += it }
   }
-  LaunchedEffect(q) {
+  LaunchedEffect(q, scope) {
     foundMovies.clear(); foundSeries.clear(); done = false; searching = false
     if (!ok) return@LaunchedEffect
-    addMovies(cat.movies.filter { norm(it.title).contains(q) })
-    addSeries(cat.series.filter { norm(it.title).contains(q) })
-    state.searchCache[q]?.let { (m, se) -> addMovies(m); addSeries(se); done = true; return@LaunchedEffect }
-    kotlinx.coroutines.delay(600)
+    if (wantMovies) addMovies(cat.movies.filter { norm(it.title).contains(q) && (tabFilter == null || it.categoryId == tabFilter) })
+    if (wantSeries) addSeries(cat.series.filter { norm(it.title).contains(q) && (tabFilter == null || it.categoryId == tabFilter) })
+    // TV en direct : les chaînes sont déjà dans l'app, aucune requête
+    if (!wantMovies && !wantSeries) { done = true; return@LaunchedEffect }
+    val cacheKey = q + "|" + (scope?.first ?: "*") + "|" + (tabFilter ?: "*")
+    state.searchCache[cacheKey]?.let { (m, se) -> addMovies(m); addSeries(se); done = true; return@LaunchedEffect }
+    kotlinx.coroutines.delay(400)
     searching = true
     val allM = mutableListOf<com.izicom.promax.data.model.Movie>()
     val allS = mutableListOf<com.izicom.promax.data.model.Series>()
+    val tabs = tabFilter?.let { setOf(it) }
     runCatching {
-      state.repo.source?.searchStream(query.trim())?.collect { (m, se) ->
+      state.repo.source?.searchStream(query.trim(), if (wantMovies) tabs else emptySet(), if (wantSeries) tabs else emptySet())?.collect { (m, se) ->
         allM += m; allS += se
         addMovies(m); addSeries(se)
       }
     }
-    state.searchCache[q] = allM to allS
+    state.searchCache[cacheKey] = allM to allS
     searching = false
     done = true
   }
   val movies = foundMovies.take(60)
   val series = foundSeries.take(60)
-  val channels = if (ok) cat.channels.filter { norm(it.name).contains(q) && !(kids && it.categoryId in adult) }.take(30) else emptyList()
+  val channels = if (ok && wantLive) cat.channels.filter { norm(it.name).contains(q) && !(kids && it.categoryId in adult) }.take(30) else emptyList()
 
   LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -120,7 +131,10 @@ fun SearchSection(state: AppState) {
   LazyColumn(contentPadding = PaddingValues(start = 52.dp, top = 96.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
     item {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Recherche", style = MaterialTheme.typography.headlineMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+          Text(if (scope == null) "Recherche partout" else "Rechercher dans ${scope.third}", style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+          if (scope != null) PmButton("Chercher partout", onClick = { everywhere = true })
+        }
         BasicTextField(
             value = query,
             onValueChange = { query = it },

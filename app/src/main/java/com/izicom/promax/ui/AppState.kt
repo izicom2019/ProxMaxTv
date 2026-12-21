@@ -58,6 +58,10 @@ class AppState(val app: ProMaxApp) {
 
   /** Accueil : dernière carte ouverte (même principe). Vrai après la 1re mise au point du menu. */
   var homeLastKey: String? = null
+  /** Onglet ouvert dans Films (false) / Séries (true) : id + nom affiché (pour la recherche ciblée). */
+  val vodTab = mutableMapOf<Boolean, Pair<String, String>>()
+  /** Où cherche la loupe : « MOVIES » / « SERIES » + onglet, « LIVE », ou null = partout. */
+  var searchScope: Triple<String, String?, String>? = null
   /** Ids des séries suivies qui ont un nouvel épisode (badge rouge sur l'affiche). */
   var freshSeries by mutableStateOf<Set<String>>(emptySet())
 
