@@ -203,6 +203,7 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
         engine = e
         val sameStream = shared && (e as ExoEngine).currentUrl == item.url
         if (sameStream) { if (!e.isPlaying) e.resume(); buffering = false } else e.play(item.url, position)
+        android.util.Log.i("ProMax", if (sameStream) "Direct : reprise du lecteur de l'aperçu, sans rechargement" else "Lecture : nouveau flux ${if (shared) "(direct)" else ""}")
         onDispose {
           if (engine === e) {
             saveProgress()
