@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -438,7 +439,7 @@ private fun VodOverlay(item: com.izicom.promax.data.model.Playable, position: Lo
               if (duration <= 0) return@pointerInput
               fun at(x: Float) = (x / size.width).coerceIn(0f, 1f).let { (it * duration).toLong() }
               var last = shownNow
-              androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+              detectHorizontalDragGestures(
                   onDragStart = { o -> last = at(o.x); onScrub(last) },
                   onDragEnd = { onSeek(last) },
                   onDragCancel = { onSeek(last) },
