@@ -374,7 +374,10 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
     if (item.isLive && chList) LiveChannelList(state, item.key, onOptions = { chList = false; panel = true }) { chList = false }
 
     if (!finished && !item.isLive && (overlay || scrub != null) && !panel) {
-      VodOverlay(item, position, duration, buffered, scrub, playing)
+      VodOverlay(item, position, duration, buffered, scrub, playing,
+          // Tactile : glisser sur la barre = position visée, relâcher (ou appui simple) = aller à cette position
+          onScrub = { t -> scrub = t; scrubAt = System.currentTimeMillis(); lastKey = scrubAt },
+          onSeek = { t -> scrub = t; applyScrub() })
     }
     if (showNext) {
       val next = route.queue.first()
@@ -406,7 +409,7 @@ fun PlayerScreen(state: AppState, route: Route.Player) {
 
 /** Barre de lecture façon Netflix : titre, barre rouge avec point, temps restant, rappel des touches. */
 @Composable
-private fun VodOverlay(item: com.izicom.promax.data.model.Playable, position: Long, duration: Long, buffered: Long, scrub: Long?, playing: Boolean) {
+private fun VodOverlay(item: com.izicom.promax.data.model.Playable, position: Long, duration: Long, buffered: Long, scrub: Long?, playing: Boolean, onScrub: (Long) -> Unit = {}, onSeek: (Long) -> Unit = {}) {
   Box(Modifier.fillMaxSize()) {
     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(320.dp)
         .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0000000)))))
@@ -423,7 +426,24 @@ private fun VodOverlay(item: com.izicom.promax.data.model.Playable, position: Lo
       }
       val shown = scrub ?: position
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(30.dp)) {
+        // Zone tactile de 48 dp de haut autour de la barre (plus facile à attraper au doigt)
+        val shownNow by androidx.compose.runtime.rememberUpdatedState(shown)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(48.dp)
+            .pointerInput(duration) {
+              if (duration <= 0) return@pointerInput
+              fun at(x: Float) = (x / size.width).coerceIn(0f, 1f).let { (it * duration).toLong() }
+              detectTapGestures(onTap = { o -> onSeek(at(o.x)) })
+            }
+            .pointerInput(duration) {
+              if (duration <= 0) return@pointerInput
+              fun at(x: Float) = (x / size.width).coerceIn(0f, 1f).let { (it * duration).toLong() }
+              var last = shownNow
+              androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                  onDragStart = { o -> last = at(o.x); onScrub(last) },
+                  onDragEnd = { onSeek(last) },
+                  onDragCancel = { onSeek(last) },
+              ) { change, _ -> change.consume(); last = at(change.position.x); onScrub(last) }
+            }) {
           val w = maxWidth
           val f = if (duration > 0) (shown.toFloat() / duration).coerceIn(0f, 1f) else 0f
           val fb = if (duration > 0) (buffered.toFloat() / duration).coerceIn(0f, 1f) else 0f
